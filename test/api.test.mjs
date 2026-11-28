@@ -219,6 +219,21 @@ test('account system: setup, login, preferences, admin and access control', asyn
       body: '{}',
     })).status, 403);
 
+    assert.equal((await fetch(`${server.base}/api/admin/targets/${createdTargetBody.target.id}`, {
+      method: 'DELETE',
+      headers: { cookie: opsCookie },
+    })).status, 403);
+    assert.equal((await fetch(`${server.base}/api/admin/targets/${createdTargetBody.target.id}`, {
+      method: 'DELETE',
+      headers: { cookie: adminCookie },
+    })).status, 200);
+    const afterDelete = await (await fetch(`${server.base}/api/overview`, { headers: { cookie: adminCookie } })).json();
+    assert.equal(afterDelete.targets.some((target) => target.id === createdTargetBody.target.id), false);
+    assert.equal((await fetch(`${server.base}/api/admin/targets/${createdTargetBody.target.id}`, {
+      method: 'DELETE',
+      headers: { cookie: adminCookie },
+    })).status, 404);
+
     const disabled = await fetch(`${server.base}/api/admin/users/${ops.id}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', cookie: adminCookie },

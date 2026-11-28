@@ -118,6 +118,15 @@ export class Store {
     return state;
   }
 
+  removeTarget(id) {
+    const state = this.targets.get(id);
+    if (!state) return null;
+    this.targets.delete(id);
+    this.incidents = this.incidents.filter((incident) => incident.targetId !== id);
+    this.markDirty();
+    return state;
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   async load() {

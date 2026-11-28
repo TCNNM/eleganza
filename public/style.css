@@ -1986,6 +1986,36 @@ svg {
   border-color: rgba(var(--accent-rgb), 0.42);
 }
 
+.drawer-delete {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 97, 125, 0.25);
+  border-radius: 7px;
+  background: rgba(255, 97, 125, 0.05);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--red);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.drawer-delete:hover {
+  color: #ffb6c1;
+  border-color: rgba(255, 97, 125, 0.55);
+  background: rgba(255, 97, 125, 0.1);
+}
+
+.button.danger {
+  border-color: rgba(255, 97, 125, 0.35);
+  background: rgba(255, 97, 125, 0.1);
+  color: var(--red);
+}
+
+.button.danger:hover {
+  border-color: rgba(255, 97, 125, 0.6);
+  background: rgba(255, 97, 125, 0.16);
+}
+
 .drawer-close {
   display: grid;
   place-items: center;

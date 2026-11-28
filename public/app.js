@@ -798,6 +798,7 @@ function renderDrawer(detail, preserveScroll = true) {
       </div>
       <div class="drawer-head-actions">
         ${state.auth?.user?.role === 'admin' ? '<button class="drawer-rename" type="button" data-action="rename">重命名</button>' : ''}
+        ${state.auth?.user?.role === 'admin' ? '<button class="drawer-delete" type="button" data-action="delete">删除</button>' : ''}
         ${statusPill(target.status)}
         <button class="drawer-close" type="button" data-action="close" aria-label="关闭详情">
           <svg viewBox="0 0 20 20" fill="none"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -887,6 +888,7 @@ function drawerMeter(label, value, warnAt) {
 function bindDrawer() {
   $('.drawer-close', els.drawerContent)?.addEventListener('click', closeDrawer);
   $('[data-action="rename"]', els.drawerContent)?.addEventListener('click', openRenameTargetDialog);
+  $('[data-action="delete"]', els.drawerContent)?.addEventListener('click', openDeleteTargetDialog);
   $$('[data-range]', els.drawerContent).forEach((button) => {
     button.addEventListener('click', () => {
       if (state.range === button.dataset.range) return;
@@ -934,6 +936,51 @@ function openRenameTargetDialog() {
       if (state.selectedId === target.id) await loadDetail(false);
     } catch (error) {
       dialogError(form, error.message);
+    }
+  });
+}
+
+function openDeleteTargetDialog() {
+  if (state.auth?.user?.role !== 'admin' || !state.detail) return;
+  const target = state.detail.target;
+  const agentNote = target.type === 'agent'
+    ? `<p class="probe-footnote">这里只删除面板记录，不会远程卸载目标机上的 Agent。停止上报可在目标机执行：<br />
+       systemd：<code>systemctl disable --now eleganza-agent</code><br />
+       Alpine / OpenRC：<code>rc-service eleganza-agent stop && rc-update del eleganza-agent default</code></p>`
+    : '';
+
+  openDialog({
+    kicker: 'DANGER ZONE',
+    title: '删除服务器',
+    subtitle: '从面板移除这台服务器及其历史状态。',
+    body: `
+      <div class="info-cell probe-site-cell">
+        <span>即将删除</span>
+        <strong>${escapeHtml(target.name)}</strong>
+      </div>
+      <p class="dialog-lead">删除后该服务器不再出现在总览和服务器列表中，历史状态与事件记录也会一并移除。此操作不可撤销。</p>
+      ${agentNote}
+      <div class="dialog-actions">
+        <button class="button ghost" type="button" id="cancel-delete-target">取消</button>
+        <button class="button danger" type="button" id="confirm-delete-target">删除服务器</button>
+      </div>`,
+  });
+
+  const confirm = $('#confirm-delete-target', els.dialogBody);
+  $('#cancel-delete-target', els.dialogBody)?.addEventListener('click', closeDialog);
+  confirm.addEventListener('click', async () => {
+    confirm.disabled = true;
+    confirm.textContent = '正在删除…';
+    try {
+      await api(`/api/admin/targets/${encodeURIComponent(target.id)}`, { method: 'DELETE' });
+      closeDialog();
+      closeDrawer();
+      toast('服务器已删除');
+      refreshOverview().catch(() => {});
+    } catch (error) {
+      confirm.disabled = false;
+      confirm.textContent = '删除服务器';
+      dialogError(els.dialogBody, error.message);
     }
   });
 }

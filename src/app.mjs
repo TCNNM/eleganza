@@ -314,12 +314,37 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     if (user.role !== 'admin') return sendJson(req, res, 403, { error: '需要管理员权限' });
     const match = /^\/api\/admin\/targets\/([a-zA-Z0-9._-]+)$/.exec(pathname);
     if (!match) return sendJson(req, res, 404, { error: '接口不存在' });
-    if (method !== 'PATCH') {
-      res.setHeader('Allow', 'PATCH');
+    if (method !== 'PATCH' && method !== 'DELETE') {
+      res.setHeader('Allow', 'PATCH, DELETE');
       return sendJson(req, res, 405, { error: 'Method Not Allowed' });
     }
     const state = store.targets.get(match[1]);
     if (!state) return sendJson(req, res, 404, { error: '服务器不存在' });
+
+    if (method === 'DELETE') {
+      try {
+        const raw = JSON.parse(await readFile(config.file, 'utf8'));
+        const rawTargets = Array.isArray(raw.targets) ? raw.targets : [];
+        const index = rawTargets.findIndex((target) => target.id === match[1]);
+        if (index < 0) return sendJson(req, res, 404, { error: '服务器不在配置文件中' });
+        rawTargets.splice(index, 1);
+        raw.targets = rawTargets;
+        await writeFile(config.file, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+        config.targets = rawTargets;
+      } catch (error) {
+        log.warn?.(`[Eleganza] 删除服务器失败: ${error.message}`);
+        return sendJson(req, res, 500, { error: '无法写入配置文件' });
+      }
+
+      const removed = store.removeTarget(match[1]);
+      await store.save();
+      log.info?.(`[Eleganza] 服务器 ${match[1]} 已删除`);
+      return sendJson(req, res, 200, {
+        ok: true,
+        target: { id: match[1], name: removed?.target?.name || '' },
+      });
+    }
+
     const body = await readBody(req, res, 8 * 1024);
     if (!body) return;
     if (typeof body.name !== 'string') {
