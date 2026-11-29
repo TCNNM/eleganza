@@ -91,6 +91,10 @@ if [ -f "/etc/systemd/system/$SERVICE.service" ]; then
 fi
 
 rm -f /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
+if [ -f /etc/systemd/system/caddy.service ]; then
+  rm -f /etc/systemd/system/caddy.service
+  echo "已恢复 Caddy 默认服务单元"
+fi
 
 if [ "$HAVE_SYSTEMD" = "1" ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true

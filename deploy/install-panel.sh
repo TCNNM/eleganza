@@ -33,7 +33,6 @@ TARBALL_URL="https://codeload.github.com/TCNNM/eleganza/tar.gz/refs/heads/main"
 INSTALL_DIR="${ELEGANZA_DIR:-/opt/eleganza}"
 SERVICE="eleganza"
 CADDYFILE_PATH="${ELEGANZA_CADDYFILE:-/etc/caddy/Caddyfile}"
-CADDY_DROPIN_DIR="/etc/systemd/system/caddy.service.d"
 
 usage() {
   cat <<'USAGE'
@@ -456,8 +455,8 @@ echo "==> 写入 systemd 服务"
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=Eleganza probe panel
-After=network-online.target
-Wants=network-online.target
+After=network.target
+Wants=network.target
 
 [Service]
 Type=simple
@@ -556,19 +555,10 @@ if [ "$USE_CADDY" = "1" ]; then
     restore_caddy
     exit 1
   fi
-  mkdir -p "$CADDY_DROPIN_DIR"
-  cat > "$CADDY_DROPIN_DIR/eleganza-autostart.conf" <<'EOF'
-[Unit]
-# Do not fail Caddy at boot when network-online.target has no wait-online provider.
-Requires=
-After=
-After=network.target
-StartLimitIntervalSec=0
-
-[Service]
-Restart=on-failure
-RestartSec=5
-EOF
+  if [ -f "$INSTALL_DIR/deploy/caddy.service" ]; then
+    cp "$INSTALL_DIR/deploy/caddy.service" /etc/systemd/system/caddy.service
+  fi
+  rm -f /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
   systemctl daemon-reload
   systemctl enable caddy >/dev/null 2>&1 || true
   if ! systemctl restart caddy; then

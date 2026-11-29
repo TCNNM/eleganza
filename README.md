@@ -246,12 +246,13 @@ systemctl is-active eleganza caddy
 如果服务器重启后 Caddy 没有起来，通常是系统的 `network-online.target` 没有可用的 wait-online 服务，Caddy 因依赖失败没有启动。项目已提供 Caddy 启动修复：
 
 ```bash
-sudo mkdir -p /etc/systemd/system/caddy.service.d
-sudo cp deploy/caddy-eleganza-autostart.conf \
-  /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
+sudo cp deploy/caddy.service /etc/systemd/system/caddy.service
+sudo rm -f /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
 sudo systemctl daemon-reload
 sudo systemctl enable --now caddy
 ```
+
+该 unit 只依赖 `network.target`，并带有失败重启，避免 Caddy 因 `network-online.target` 超时而不启动。
 
 面板本身只依赖 `network.target`，不会因为等待外部网络而延迟启动。
 
