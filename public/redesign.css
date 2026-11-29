@@ -2228,3 +2228,199 @@ html[data-style] body[data-page="overview"] .panel-head h2 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ========================= Topnav Right of Clock + 2x Globe + Left Resources */
+
+/* Place topnav directly to the right of the two-line clock */
+.topbar {
+  grid-template-columns: auto auto auto minmax(0, 1fr) !important;
+  gap: 14px;
+}
+
+.topbar .topnav {
+  justify-self: start !important;
+  margin-left: 2px;
+}
+
+.topbar .topbar-side {
+  grid-column: 4;
+  justify-self: end;
+}
+
+/* Give the center 3D globe ~2x visual area */
+html[data-style] body[data-page="overview"] .shell {
+  grid-template-columns: minmax(270px, 0.27fr) minmax(500px, 0.48fr) minmax(260px, 0.25fr);
+  grid-template-rows: minmax(420px, 1.58fr) minmax(160px, 0.42fr);
+}
+
+html[data-style] body[data-page="overview"] .hero {
+  padding: 6px 14px 4px;
+}
+
+html[data-style] body[data-page="overview"] .globe-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Compact left KPIs so 30d availability sits on top and Resources fills remaining space */
+html[data-style] body[data-page="overview"] .kpis {
+  padding: 12px 18px 10px 0;
+}
+
+html[data-style] body[data-page="overview"] .kpi-card {
+  padding: 10px 0 11px;
+}
+
+html[data-style] body[data-page="overview"] .kpi-value {
+  font-size: clamp(22px, 1.8vw, 28px);
+  margin-top: 2px;
+}
+
+html[data-style] body[data-page="overview"] .kpi-ring-row {
+  margin-top: 4px;
+}
+
+/* Left Column: 02 RESOURCES live CPU/MEM/DISK table */
+.resources-card {
+  flex: 1 1 auto !important;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  padding-bottom: 4px !important;
+}
+
+.res-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.res-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-2);
+}
+
+.res-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.res-cols,
+.res-row {
+  display: grid;
+  grid-template-columns: minmax(74px, 1.15fr) repeat(3, minmax(44px, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+
+.res-cols {
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--text-3);
+  letter-spacing: 0.04em;
+}
+
+.res-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.res-row {
+  width: 100%;
+  padding: 7px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.res-row:hover {
+  background: rgba(127, 140, 160, 0.08);
+}
+
+.res-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.res-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.res-name .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.res-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.res-cell b {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.res-cell.is-warm b { color: var(--lv-fair); }
+.res-cell.is-hot b { color: var(--lv-bad); }
+.res-cell.is-na b { color: var(--text-3); }
+
+.res-cell i {
+  display: block;
+  height: 2.5px;
+  background: rgba(127, 140, 160, 0.18);
+  overflow: hidden;
+}
+
+.res-cell i em {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.res-cell.is-warm i em { background: var(--lv-fair); }
+.res-cell.is-hot i em { background: var(--lv-bad); }
+
+.res-empty {
+  padding: 16px 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+@media (max-width: 960px) {
+  .topbar {
+    grid-template-columns: auto 1fr auto !important;
+  }
+
+  .topbar .topbar-side {
+    grid-column: 3;
+  }
+}
