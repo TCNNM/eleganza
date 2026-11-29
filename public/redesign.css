@@ -1338,3 +1338,420 @@ html[data-style="cosmos"][data-blur="off"] .popover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ========================================= Topbar Two-Line Clock (All Themes) */
+
+.topbar {
+  display: grid !important;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.topbar .topnav {
+  justify-self: center;
+}
+
+.topbar .topbar-side {
+  justify-self: end;
+}
+
+.clock-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(127, 140, 160, 0.06);
+  white-space: nowrap;
+}
+
+.clock-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+  gap: 1px;
+}
+
+.clock-date {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .topbar {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+  }
+
+  .clock-chip {
+    display: none !important;
+  }
+}
+
+/* =================================== Overview 3-Column Layout (Left/Mid/Right) */
+
+body[data-page="overview"] .shell {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.62fr) minmax(360px, 1.08fr) minmax(360px, 1.15fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Left: KPIs stacked cleanly */
+body[data-page="overview"] .kpis {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+  margin: 0;
+}
+
+body[data-page="overview"] .kpi-card {
+  padding: 13px 15px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+}
+
+body[data-page="overview"] .kpi-isp {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* Center: 3D Dotted Globe */
+body[data-page="overview"] .hero {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+
+body[data-page="overview"] .globe-panel {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  padding: 14px;
+}
+
+/* Right: Server Info List */
+body[data-page="overview"] .nodes-section {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body[data-page="overview"] .nodes-section .section-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+body[data-page="overview"] .nodes-section .node-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body[data-page="overview"] .nodes-section .search-box {
+  flex: 1 1 140px;
+  min-width: 130px;
+  width: auto;
+  height: 32px;
+}
+
+body[data-page="overview"] .node-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 2px 6px 8px 2px;
+}
+
+@media (max-width: 1280px) {
+  body[data-page="overview"] .shell {
+    grid-template-columns: minmax(210px, 0.58fr) minmax(320px, 1fr) minmax(320px, 1.12fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 1080px) {
+  body[data-page="overview"] .shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  body[data-page="overview"] .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+  }
+
+  body[data-page="overview"] .globe-panel {
+    min-height: 420px;
+  }
+
+  body[data-page="overview"] .node-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  body[data-page="overview"] .node-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =================================================== New Themes (4 Additions) */
+
+/* 1. Aurora (Deep Ocean Indigo + Cyan Glow) */
+html[data-style="aurora"] {
+  --bg: #050b18;
+  --panel-solid: #0a1428;
+  --surface: rgba(11, 22, 44, 0.8);
+  --surface-2: rgba(16, 30, 58, 0.78);
+  --line: rgba(120, 185, 255, 0.12);
+  --line-strong: rgba(120, 185, 255, 0.24);
+  --text: #eef6ff;
+  --text-2: #9cb7d9;
+  --text-3: #6885ad;
+}
+
+html[data-style="aurora"] .sky {
+  background:
+    radial-gradient(920px 520px at 18% -6%, rgba(56, 189, 248, 0.16), transparent 62%),
+    radial-gradient(760px 520px at 88% 8%, rgba(99, 102, 241, 0.14), transparent 60%),
+    #050b18;
+}
+
+/* 2. Obsidian (Pure OLED Black + High Contrast) */
+html[data-style="obsidian"] {
+  --bg: #000000;
+  --panel-solid: #08090c;
+  --surface: rgba(10, 11, 14, 0.92);
+  --surface-2: rgba(18, 20, 25, 0.9);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --text: #fafafa;
+  --text-2: #a8b0be;
+  --text-3: #6d7584;
+}
+
+html[data-style="obsidian"] .sky {
+  background:
+    radial-gradient(700px 420px at 50% -10%, rgba(var(--accent-rgb), 0.07), transparent 65%),
+    #000000;
+}
+
+/* 3. Nord (Arctic Slate Blue-Gray) */
+html[data-style="nord"] {
+  --bg: #242933;
+  --panel-solid: #2e3440;
+  --surface: rgba(46, 52, 64, 0.88);
+  --surface-2: rgba(59, 66, 82, 0.84);
+  --line: rgba(216, 222, 233, 0.11);
+  --line-strong: rgba(216, 222, 233, 0.22);
+  --text: #eceff4;
+  --text-2: #c4cddb;
+  --text-3: #8c98ad;
+}
+
+html[data-style="nord"] .sky {
+  background:
+    radial-gradient(840px 480px at 20% 0%, rgba(136, 192, 208, 0.12), transparent 62%),
+    radial-gradient(740px 460px at 85% 100%, rgba(129, 161, 193, 0.10), transparent 60%),
+    #242933;
+}
+
+/* 4. Dawn (Crisp Modern Light) */
+html[data-style="dawn"] {
+  --bg: #f4f7fb;
+  --panel-solid: #ffffff;
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-2: rgba(241, 245, 251, 0.92);
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.18);
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -18px rgba(15, 23, 42, 0.12);
+}
+
+html[data-style="dawn"] .sky {
+  background:
+    radial-gradient(900px 520px at 15% -8%, rgba(59, 130, 246, 0.10), transparent 60%),
+    radial-gradient(760px 480px at 88% 0%, rgba(14, 165, 233, 0.08), transparent 58%),
+    #f4f7fb;
+}
+
+html[data-style="dawn"] .topbar,
+html[data-style="dawn"] .popover,
+html[data-style="dawn"] .drawer,
+html[data-style="dawn"] .modal-card {
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text);
+}
+
+html[data-style="dawn"] .topnav a.is-active {
+  color: var(--text);
+  background: rgba(15, 23, 42, 0.07);
+}
+
+/* Preview cards for the 4 new themes */
+.appearance-popover .style-preview.aurora {
+  background: radial-gradient(circle at 22% 20%, rgba(56, 189, 248, 0.34), transparent 62%), #061024;
+  border-color: rgba(120, 185, 255, 0.25);
+}
+
+.appearance-popover .style-preview.obsidian {
+  background: #020203;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.appearance-popover .style-preview.nord {
+  background: radial-gradient(circle at 78% 18%, rgba(136, 192, 208, 0.28), transparent 60%), #2e3440;
+  border-color: rgba(216, 222, 233, 0.2);
+}
+
+.appearance-popover .style-preview.dawn {
+  background: linear-gradient(160deg, #ffffff, #eef4fc);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.appearance-popover .style-preview.dawn .sp-bar i,
+.appearance-popover .style-preview.dawn .sp-lines i {
+  background: rgba(15, 23, 42, 0.2);
+}
+
+.appearance-popover .style-preview.dawn .sp-orb {
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+/* =========================== Cross-Theme Compatibility & Preference Fixes */
+
+/* Ensure new themes share clean card surfaces */
+html[data-style="aurora"] .kpi-card,
+html[data-style="aurora"] .node-card,
+html[data-style="aurora"] .globe-panel,
+html[data-style="aurora"] .panel,
+html[data-style="obsidian"] .kpi-card,
+html[data-style="obsidian"] .node-card,
+html[data-style="obsidian"] .globe-panel,
+html[data-style="obsidian"] .panel,
+html[data-style="nord"] .kpi-card,
+html[data-style="nord"] .node-card,
+html[data-style="nord"] .globe-panel,
+html[data-style="nord"] .panel,
+html[data-style="dawn"] .kpi-card,
+html[data-style="dawn"] .node-card,
+html[data-style="dawn"] .globe-panel,
+html[data-style="dawn"] .panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card, 0 12px 32px -20px rgba(0, 0, 0, 0.6));
+}
+
+/* Force radius, font, and blur preferences to work across ALL themes (including paper/terminal/gilded) */
+html[data-style][data-radius="sharp"] .kpi-card,
+html[data-style][data-radius="sharp"] .node-card,
+html[data-style][data-radius="sharp"] .globe-panel,
+html[data-style][data-radius="sharp"] .panel,
+html[data-style][data-radius="sharp"] .popover {
+  border-radius: 6px !important;
+}
+
+html[data-style][data-radius="soft"] .kpi-card,
+html[data-style][data-radius="soft"] .node-card,
+html[data-style][data-radius="soft"] .globe-panel,
+html[data-style][data-radius="soft"] .panel,
+html[data-style][data-radius="soft"] .popover {
+  border-radius: 16px !important;
+}
+
+html[data-style][data-radius="pill"] .kpi-card,
+html[data-style][data-radius="pill"] .node-card,
+html[data-style][data-radius="pill"] .globe-panel,
+html[data-style][data-radius="pill"] .panel,
+html[data-style][data-radius="pill"] .popover {
+  border-radius: 24px !important;
+}
+
+html[data-style][data-font="sans"] body,
+html[data-style][data-font="sans"] .kpi-value,
+html[data-style][data-font="sans"] .node-title h3,
+html[data-style][data-font="sans"] .section-title h2 {
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+}
+
+html[data-style][data-font="mono"] body,
+html[data-style][data-font="mono"] .kpi-value,
+html[data-style][data-font="mono"] .stat strong,
+html[data-style][data-font="mono"] .node-title h3,
+html[data-style][data-font="mono"] .section-title h2 {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace !important;
+}
+
+html[data-style][data-font="serif"] body,
+html[data-style][data-font="serif"] .section-title h2,
+html[data-style][data-font="serif"] .node-title h3 {
+  font-family: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif !important;
+}
+
+html[data-style][data-blur="off"] .topbar,
+html[data-style][data-blur="off"] .popover,
+html[data-style][data-blur="off"] .drawer,
+html[data-style][data-blur="off"] .modal-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-style][data-blur="off"] .popover,
+html[data-style][data-blur="off"] .topbar {
+  background: var(--panel-solid, var(--bg)) !important;
+}
+
+/* Ensure Appearance Studio popover is readable in light themes (paper & dawn) */
+html[data-theme="light"] .appearance-popover {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--text);
+  box-shadow: 0 20px 50px -16px rgba(15, 23, 42, 0.22);
+}
+
+html[data-theme="light"] .appearance-popover .style-card {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+html[data-theme="light"] .appearance-popover .style-card:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .appearance-popover .swatch {
+  color: #ffffff;
+}

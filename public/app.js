@@ -317,7 +317,14 @@ function toast(message) {
 function tickClock() {
   const date = new Date();
   const pad = (value) => String(value).padStart(2, '0');
-  els.clock.textContent = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const dateEl = $('#clock-date');
+  if (dateEl) {
+    dateEl.textContent = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${weeks[date.getDay()]}`;
+  }
+  if (els.clock) {
+    els.clock.textContent = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
 }
 
 // ------------------------------------------------------------------ rendering
