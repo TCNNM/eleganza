@@ -11,25 +11,19 @@ const MAX_USERS = 500;
 const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/;
 
 export const DEFAULT_PREFERENCES = Object.freeze({
-  style: 'umbrella',
-  accent: 'crimson',
+  style: 'cosmos',
+  accent: 'mint',
   density: 'comfortable',
-  radius: 'sharp',
-  font: 'sans',
   effects: true,
   motion: true,
-  blur: true,
 });
 
 export const PREFERENCE_OPTIONS = Object.freeze({
-  style: ['umbrella', 'cosmos', 'paper', 'terminal', 'gilded', 'aurora', 'obsidian', 'nord', 'dawn'],
-  accent: ['crimson', 'mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'],
+  style: ['cosmos', 'paper', 'terminal', 'gilded'],
+  accent: ['mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'],
   density: ['comfortable', 'compact'],
-  radius: ['sharp', 'soft', 'pill'],
-  font: ['sans', 'mono', 'serif'],
   effects: [true, false],
   motion: [true, false],
-  blur: [true, false],
 });
 
 export const SESSION_COOKIE = COOKIE_NAME;
@@ -51,7 +45,7 @@ function cleanPreferences(input, { partial = false } = {}) {
   for (const [key, allowed] of Object.entries(PREFERENCE_OPTIONS)) {
     if (!(key in input)) continue;
     let value = input[key];
-    if (key === 'effects' || key === 'motion' || key === 'blur') value = value === true;
+    if (key === 'effects' || key === 'motion') value = value === true;
     if (!allowed.includes(value)) {
       throw new AccountError(`外观设置 ${key} 的取值不合法`);
     }

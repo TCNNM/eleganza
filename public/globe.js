@@ -14,20 +14,6 @@ const STATUS_TEXT = {
 };
 
 const GLOBE_PALETTES = {
-  umbrella: {
-    starsRgb: '212, 42, 51',
-    starAlpha: 0.25,
-    ocean: ['rgba(24, 24, 27, 0.85)', 'rgba(13, 13, 15, 0.94)', 'rgba(7, 7, 9, 0.99)'],
-    rim: 'rgba(212, 42, 51, 0.36)',
-    graticule: 'rgba(255, 255, 255, 0.06)',
-    graticuleRim: 'rgba(212, 42, 51, 0.09)',
-    land: ['rgba(120, 122, 128, 0.34)', 'rgba(164, 166, 174, 0.54)', 'rgba(222, 224, 230, 0.78)'],
-    labelBg: 'rgba(10, 10, 12, 0.92)',
-    labelText: 'rgba(240, 240, 242, 0.96)',
-    markerStroke: 'rgba(10, 10, 12, 0.95)',
-    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
-    status: { online: '#d42a33', warning: '#e6a23c', offline: '#ff3b47', pending: '#8c92a0' },
-  },
   cosmos: {
     starsRgb: '196, 214, 240',
     starAlpha: 1,
@@ -83,62 +69,6 @@ const GLOBE_PALETTES = {
     markerStroke: 'rgba(10, 8, 6, 0.95)',
     font: '10px "Cormorant Garamond", "Iowan Old Style", Georgia, serif',
     status: { online: '#d6b878', warning: '#e0a85a', offline: '#d97f86', pending: '#b7a6d9' },
-  },
-  aurora: {
-    starsRgb: '165, 224, 255',
-    starAlpha: 0.9,
-    ocean: ['rgba(18, 48, 86, 0.62)', 'rgba(9, 24, 50, 0.82)', 'rgba(4, 11, 26, 0.96)'],
-    rim: 'rgba(91, 168, 255, 0.34)',
-    graticule: 'rgba(110, 184, 255, 0.11)',
-    graticuleRim: 'rgba(110, 184, 255, 0.06)',
-    land: ['rgba(90, 164, 226, 0.34)', 'rgba(125, 206, 250, 0.52)', 'rgba(182, 238, 255, 0.78)'],
-    labelBg: 'rgba(5, 13, 28, 0.86)',
-    labelText: 'rgba(226, 242, 255, 0.96)',
-    markerStroke: 'rgba(4, 11, 26, 0.92)',
-    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
-    status: STATUS_COLOR,
-  },
-  obsidian: {
-    starsRgb: '220, 226, 236',
-    starAlpha: 0.55,
-    ocean: ['rgba(20, 22, 26, 0.78)', 'rgba(8, 9, 12, 0.92)', 'rgba(0, 0, 0, 0.99)'],
-    rim: 'rgba(255, 255, 255, 0.2)',
-    graticule: 'rgba(255, 255, 255, 0.08)',
-    graticuleRim: 'rgba(255, 255, 255, 0.04)',
-    land: ['rgba(128, 136, 148, 0.34)', 'rgba(176, 184, 198, 0.52)', 'rgba(232, 238, 248, 0.76)'],
-    labelBg: 'rgba(6, 7, 9, 0.92)',
-    labelText: 'rgba(244, 247, 252, 0.96)',
-    markerStroke: 'rgba(0, 0, 0, 0.95)',
-    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
-    status: STATUS_COLOR,
-  },
-  nord: {
-    starsRgb: '216, 222, 233',
-    starAlpha: 0.6,
-    ocean: ['rgba(59, 66, 82, 0.72)', 'rgba(46, 52, 64, 0.88)', 'rgba(35, 40, 50, 0.96)'],
-    rim: 'rgba(136, 192, 208, 0.32)',
-    graticule: 'rgba(136, 192, 208, 0.12)',
-    graticuleRim: 'rgba(136, 192, 208, 0.06)',
-    land: ['rgba(129, 161, 193, 0.36)', 'rgba(136, 192, 208, 0.56)', 'rgba(216, 222, 233, 0.8)'],
-    labelBg: 'rgba(40, 46, 58, 0.92)',
-    labelText: 'rgba(236, 239, 244, 0.96)',
-    markerStroke: 'rgba(35, 40, 50, 0.95)',
-    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
-    status: { online: '#a3be8c', warning: '#ebcb8b', offline: '#bf616a', pending: '#88c0d0' },
-  },
-  dawn: {
-    starsRgb: '71, 85, 105',
-    starAlpha: 0.22,
-    ocean: ['rgba(248, 250, 252, 0.96)', 'rgba(236, 242, 250, 0.97)', 'rgba(220, 230, 244, 0.99)'],
-    rim: 'rgba(59, 130, 246, 0.28)',
-    graticule: 'rgba(71, 85, 105, 0.11)',
-    graticuleRim: 'rgba(71, 85, 105, 0.06)',
-    land: ['rgba(100, 116, 139, 0.32)', 'rgba(71, 85, 105, 0.48)', 'rgba(30, 41, 59, 0.68)'],
-    labelBg: 'rgba(255, 255, 255, 0.94)',
-    labelText: 'rgba(15, 23, 42, 0.94)',
-    markerStroke: 'rgba(255, 255, 255, 0.96)',
-    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
-    status: { online: '#16a34a', warning: '#d97706', offline: '#e11d48', pending: '#4f46e5' },
   },
 };
 
@@ -248,9 +178,9 @@ export class Globe {
     this.arcs = [];
     this.land = decodeLand();
     this.landBuckets = [
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.5, fill: this.palette.land[0] },
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.85, fill: this.palette.land[1] },
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 2.35, fill: this.palette.land[2] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.25, fill: this.palette.land[0] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.45, fill: this.palette.land[1] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.9, fill: this.palette.land[2] },
     ];
     this.stars = Array.from({ length: 90 }, (_, index) => {
       const angle = (index * 2.399963) % (Math.PI * 2);
@@ -370,22 +300,19 @@ export class Globe {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    const w = rect.width || this.canvas.clientWidth;
-    const h = rect.height || this.canvas.clientHeight;
-    if (!w || !h) return;
+    if (!rect.width || !rect.height) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.width = w;
-    this.height = h;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
+    this.width = rect.width;
+    this.height = rect.height;
+    this.canvas.width = Math.round(rect.width * dpr);
+    this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.radius = Math.min(w, h) * 0.465;
-    this.render(performance.now(), 0);
+    this.radius = Math.min(rect.width, rect.height) * 0.415;
   }
 
   geometry() {
     const cx = this.width / 2;
-    const cy = this.height / 2;
+    const cy = this.height / 2 + this.radius * 0.02;
     return {
       cx,
       cy,
