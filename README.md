@@ -525,6 +525,25 @@ ELEGANZA_ISP_SAMPLES=3
 
 > 首次从 1.2.x 升级时，旧 Agent 还不认识自动更新信号，需要先在每台机器手动执行一次覆盖安装；完成这次引导升级后，后续就可以在面板一键更新全部探针。
 
+systemd 版 Agent 自更新需要服务单元允许写入 `/usr/local/bin`。新版安装脚本已经包含：
+
+```ini
+ProtectSystem=strict
+ReadWritePaths=/usr/local/bin
+```
+
+如果目标机是旧版 systemd 单元，一键更新会失败。先更新一次 unit 和 Agent：
+
+```bash
+sudo curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agent/eleganza-agent.service   -o /etc/systemd/system/eleganza-agent.service
+sudo systemctl daemon-reload
+sudo curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agent/eleganza-agent.sh   -o /usr/local/bin/eleganza-agent
+sudo chmod 755 /usr/local/bin/eleganza-agent
+sudo systemctl restart eleganza-agent
+```
+
+Alpine / OpenRC 没有这个限制，直接替换脚本并重启服务即可。
+
 ### 一行安装（SSH 中直接粘贴）
 
 先在面板 `config.json` 里添加 Agent 节点，并填入真实 `agentKey`：

@@ -15,6 +15,8 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+# 允许面板触发的 Agent 自更新替换 /usr/local/bin/eleganza-agent
+ReadWritePaths=/usr/local/bin
 ProtectKernelTunables=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
