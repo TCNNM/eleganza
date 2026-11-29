@@ -12,9 +12,13 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 
 export const STYLE_PRESETS = Object.freeze({
   cosmos: { label: '深空', description: '玻璃 · 极光 · 深色', theme: 'dark', accent: 'mint' },
-  paper: { label: '纸境', description: '编辑排版 · 暖白', theme: 'light', accent: 'amber' },
+  aurora: { label: '极光蓝', description: '深海靛蓝 · 冰青光感', theme: 'dark', accent: 'azure' },
+  obsidian: { label: '曜石', description: '纯黑高对比 · 极简', theme: 'dark', accent: 'mint' },
+  nord: { label: '北欧', description: '冷灰雾蓝 · 护眼柔和', theme: 'dark', accent: 'azure' },
   terminal: { label: '终端', description: '等宽 · 网格 · 霓虹', theme: 'dark', accent: 'lime' },
   gilded: { label: '鎏金', description: '衬线 · 金色 · 克制', theme: 'dark', accent: 'champagne' },
+  paper: { label: '纸境', description: '编辑排版 · 暖白', theme: 'light', accent: 'amber' },
+  dawn: { label: '晨曦', description: '现代冷白 · 清爽明朗', theme: 'light', accent: 'azure' },
 });
 
 export const ACCENTS = Object.freeze({

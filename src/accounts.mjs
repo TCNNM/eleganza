@@ -22,7 +22,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 });
 
 export const PREFERENCE_OPTIONS = Object.freeze({
-  style: ['cosmos', 'paper', 'terminal', 'gilded'],
+  style: ['cosmos', 'paper', 'terminal', 'gilded', 'aurora', 'obsidian', 'nord', 'dawn'],
   accent: ['mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'],
   density: ['comfortable', 'compact'],
   radius: ['sharp', 'soft', 'pill'],

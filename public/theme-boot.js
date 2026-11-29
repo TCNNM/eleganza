@@ -4,8 +4,8 @@
     var raw = localStorage.getItem('eleganza.preferences');
     var prefs = raw ? JSON.parse(raw) : {};
     var root = document.documentElement;
-    var themes = { cosmos: 'dark', paper: 'light', terminal: 'dark', gilded: 'dark' };
-    var defaults = { cosmos: 'mint', paper: 'amber', terminal: 'lime', gilded: 'champagne' };
+    var themes = { cosmos: 'dark', paper: 'light', terminal: 'dark', gilded: 'dark', aurora: 'dark', obsidian: 'dark', nord: 'dark', dawn: 'light' };
+    var defaults = { cosmos: 'mint', paper: 'amber', terminal: 'lime', gilded: 'champagne', aurora: 'azure', obsidian: 'mint', nord: 'azure', dawn: 'azure' };
     var accents = ['mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'];
     var radii = ['sharp', 'soft', 'pill'];
     var fonts = ['sans', 'mono', 'serif'];
