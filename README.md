@@ -508,7 +508,7 @@ node tools/create-admin.mjs admin --reset
 
 Agent 是一个纯 Bash 脚本，适用于大多数 Linux。`install-agent.sh` 自动识别 systemd（Debian / Ubuntu / Rocky 等）和 OpenRC（Alpine 等），并注册为系统服务。
 
-三网延迟默认开启，Agent 会连接内置的电信 / 联通 / 移动测试目标。可在 `/etc/eleganza-agent.env` 覆盖：
+三网延迟默认开启，Agent 会连接内置的电信 / 联通 / 移动测试目标。延迟为 TCP 建连耗时（1.3.1 起已排除 DNS 解析时间），`loss` 表示 TCP 连接失败率，不是 ICMP 丢包率。可在 `/etc/eleganza-agent.env` 覆盖：
 
 ```bash
 # key=host:port，ct=电信 cu=联通 cm=移动；off 关闭
