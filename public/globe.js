@@ -270,15 +270,18 @@ export class Globe {
     this.lastFrame = performance.now();
     this.lastCoord = 0;
     this.autoSpeed = 0.035;
+    this.zoom = 1;
     this.frame = this.frame.bind(this);
     this.pointerDown = this.pointerDown.bind(this);
     this.pointerMove = this.pointerMove.bind(this);
     this.pointerUp = this.pointerUp.bind(this);
+    this.onWheel = this.onWheel.bind(this);
 
     this.canvas.addEventListener('pointerdown', this.pointerDown);
     this.canvas.addEventListener('pointermove', this.pointerMove);
     this.canvas.addEventListener('pointerup', this.pointerUp);
     this.canvas.addEventListener('pointercancel', this.pointerUp);
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.canvas.addEventListener('pointerleave', () => {
       if (!this.dragging) this.setHover(null);
     });
@@ -377,12 +380,20 @@ export class Globe {
     this.canvas.width = Math.round(rect.width * dpr);
     this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.radius = Math.min(rect.width, rect.height) * 0.495;
+    this.baseRadius = Math.min(rect.width, rect.height) * 0.62;
+    this.radius = this.baseRadius * this.zoom;
+  }
+
+  onWheel(event) {
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.08 : 0.92;
+    this.zoom = Math.min(1.85, Math.max(0.65, this.zoom * factor));
+    if (this.baseRadius) this.radius = this.baseRadius * this.zoom;
   }
 
   geometry() {
     const cx = this.width / 2;
-    const cy = this.height / 2 + this.radius * 0.02;
+    const cy = this.height / 2;
     return {
       cx,
       cy,
