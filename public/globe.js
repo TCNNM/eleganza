@@ -14,6 +14,20 @@ const STATUS_TEXT = {
 };
 
 const GLOBE_PALETTES = {
+  umbrella: {
+    starsRgb: '212, 42, 51',
+    starAlpha: 0.25,
+    ocean: ['rgba(24, 24, 27, 0.85)', 'rgba(13, 13, 15, 0.94)', 'rgba(7, 7, 9, 0.99)'],
+    rim: 'rgba(212, 42, 51, 0.36)',
+    graticule: 'rgba(255, 255, 255, 0.06)',
+    graticuleRim: 'rgba(212, 42, 51, 0.09)',
+    land: ['rgba(120, 122, 128, 0.34)', 'rgba(164, 166, 174, 0.54)', 'rgba(222, 224, 230, 0.78)'],
+    labelBg: 'rgba(10, 10, 12, 0.92)',
+    labelText: 'rgba(240, 240, 242, 0.96)',
+    markerStroke: 'rgba(10, 10, 12, 0.95)',
+    font: '10px "Inter", "PingFang SC", "Microsoft YaHei", sans-serif',
+    status: { online: '#d42a33', warning: '#e6a23c', offline: '#ff3b47', pending: '#8c92a0' },
+  },
   cosmos: {
     starsRgb: '196, 214, 240',
     starAlpha: 1,
