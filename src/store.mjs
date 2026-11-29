@@ -40,8 +40,35 @@ function createState(target) {
     agent: null,
     metrics: null,
     services: [],
+    isp: null,
+    ispHistory: [],
     lastMissAt: 0,
   };
+}
+
+// Three-network (China Telecom / Unicom / Mobile) latency reported by agents.
+export const ISP_KEYS = ['ct', 'cu', 'cm'];
+export const ISP_NAMES = { ct: '电信', cu: '联通', cm: '移动' };
+const ISP_HISTORY_SIZE = 90;
+
+function normalizeIsp(raw, now) {
+  if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
+  const list = Array.isArray(raw)
+    ? raw
+    : Object.entries(raw).map(([key, value]) => ({ key, ...(typeof value === 'object' ? value : { ms: value }) }));
+  const result = {};
+  for (const item of list) {
+    const key = String(item?.key || '').toLowerCase();
+    if (!ISP_KEYS.includes(key)) continue;
+    const ms = Number(item.ms);
+    const loss = Number(item.loss);
+    result[key] = {
+      ms: item.ms != null && Number.isFinite(ms) && ms >= 0 ? round(Math.min(ms, 60_000), 1) : null,
+      loss: Number.isFinite(loss) ? round(Math.min(100, Math.max(0, loss)), 1) : (Number.isFinite(ms) ? 0 : 100),
+      at: now,
+    };
+  }
+  return Object.keys(result).length ? result : null;
 }
 
 function toBucketArray(bucket) {
@@ -153,6 +180,8 @@ export class Store {
       state.agent = saved.agent || null;
       state.metrics = saved.metrics || null;
       state.services = Array.isArray(saved.services) ? saved.services : [];
+      state.isp = saved.isp || null;
+      state.ispHistory = Array.isArray(saved.ispHistory) ? saved.ispHistory.slice(-ISP_HISTORY_SIZE) : [];
       for (const row of saved.buckets || []) {
         const bucket = fromBucketArray(row);
         state.buckets.set(bucket.hour, bucket);
@@ -197,6 +226,8 @@ export class Store {
           agent: state.agent,
           metrics: state.metrics,
           services: state.services,
+          isp: state.isp,
+          ispHistory: state.ispHistory.slice(-ISP_HISTORY_SIZE),
         };
       }
       const payload = {
@@ -355,6 +386,7 @@ export class Store {
         active: service.active !== false,
       })).filter((service) => service.name)
       : state.services;
+    this.recordIsp(id, report.isp, now);
 
     this.recordSample(id, {
       t: now,
@@ -366,6 +398,39 @@ export class Store {
       netOutRate: txRate,
     });
     return agent;
+  }
+
+  recordIsp(id, raw, now = Date.now()) {
+    const state = this.targets.get(id);
+    if (!state) return null;
+    const isp = normalizeIsp(raw, now);
+    if (!isp) return null;
+    state.isp = isp;
+    const point = { t: now };
+    for (const key of ISP_KEYS) point[key] = isp[key] ? isp[key].ms : null;
+    state.ispHistory.push(point);
+    if (state.ispHistory.length > ISP_HISTORY_SIZE) state.ispHistory.splice(0, state.ispHistory.length - ISP_HISTORY_SIZE);
+    this.markDirty();
+    return isp;
+  }
+
+  ispSummary(state) {
+    if (!state.isp) return null;
+    const result = {};
+    for (const key of ISP_KEYS) {
+      const current = state.isp[key];
+      if (!current) continue;
+      const values = state.ispHistory.map((point) => point[key]);
+      const valid = values.filter(Number.isFinite);
+      result[key] = {
+        name: ISP_NAMES[key],
+        ms: current.ms,
+        loss: current.loss,
+        avg: valid.length ? round(valid.reduce((sum, value) => sum + value, 0) / valid.length, 1) : null,
+        history: values.slice(-30),
+      };
+    }
+    return Object.keys(result).length ? result : null;
   }
 
   sweep(now = Date.now()) {
@@ -675,6 +740,7 @@ export class Store {
         latencyMs: state.agent.latencyMs,
       } : null,
       services: state.services,
+      isp: this.ispSummary(state),
       intervalSeconds: target.intervalSeconds,
       hidden: target.hidden,
     };
@@ -829,6 +895,8 @@ export class Store {
       } : null,
       metrics: state.metrics,
       services: state.services,
+      isp: this.ispSummary(state),
+      ispHistory: state.ispHistory.slice(-ISP_HISTORY_SIZE),
       note: target.note,
     };
   }

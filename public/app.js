@@ -422,6 +422,17 @@ function renderKpis(overview) {
     .map((value) => `<i style="height:${Math.max(18, (value / maxLatency) * 100)}%"></i>`)
     .join('');
 
+  const ispKpi = document.getElementById('kpi-isp');
+  if (ispKpi) {
+    const averages = ispAverages(targets);
+    const hasIsp = averages.some((item) => item.ms != null);
+    ispKpi.hidden = !hasIsp;
+    els.kpiLatencyBars.hidden = hasIsp;
+    ispKpi.innerHTML = averages.map((item) => `<span class="${ispLevel(item.ms, item.ms == null ? 100 : 0)}" data-isp="${item.key}">
+      <i></i>${item.name}<b>${item.ms == null ? '—' : formatLatency(item.ms)}</b>
+    </span>`).join('');
+  }
+
   els.kpiAvailability.textContent = formatPercent(summary.availability30d);
   els.kpiAvailabilityFoot.textContent = summary.checks30d
     ? `累计 ${formatNumber(summary.checks30d)} 次检查`
@@ -531,6 +542,7 @@ function nodeCard(target) {
         <strong class="${third.className}">${third.html}</strong>
       </div>
     </div>
+    ${ispRow(target.isp)}
     <div class="spark"></div>
     <div class="daily">
       <div class="daily-meta"><span>最近 30 天</span><b>${availability == null ? '—' : `${formatPercent(availability)}%`}</b></div>
@@ -581,6 +593,127 @@ function meterRow(label, value, warnAt) {
     <div class="meter-track"><span style="width:${percent}%"></span></div>
     <span class="meter-value">${value == null ? '—' : `${percent.toFixed(0)}%`}</span>
   </div>`;
+}
+
+// ------------------------------------------------------- three-network latency
+
+const ISP_ORDER = [
+  ['ct', '电信', 'CT'],
+  ['cu', '联通', 'CU'],
+  ['cm', '移动', 'CM'],
+];
+
+function ispLevel(ms, loss) {
+  if (ms == null || loss >= 100) return 'is-lost';
+  if (loss >= 30) return 'is-bad';
+  if (ms < 80) return 'is-good';
+  if (ms < 180) return 'is-fair';
+  return 'is-bad';
+}
+
+function ispMiniBars(history = []) {
+  const values = history.slice(-16);
+  const valid = values.filter(Number.isFinite);
+  const max = Math.max(...valid, 1);
+  return values.map((value) => (Number.isFinite(value)
+    ? `<i style="height:${Math.max(18, (value / max) * 100).toFixed(0)}%"></i>`
+    : '<i class="is-lost"></i>')).join('');
+}
+
+function ispRow(isp) {
+  if (!isp) return '';
+  const cells = ISP_ORDER.filter(([key]) => isp[key]).map(([key, name]) => {
+    const item = isp[key];
+    const level = ispLevel(item.ms, item.loss);
+    const value = item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`;
+    const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`} · 丢包 ${item.loss ?? 0}%`;
+    return `<div class="isp-cell ${level}" data-isp="${key}" title="${escapeHtml(title)}">
+      <span class="isp-name"><i></i>${name}</span>
+      <strong>${value}</strong>
+      <span class="isp-bars" aria-hidden="true">${ispMiniBars(item.history)}</span>
+    </div>`;
+  }).join('');
+  return cells ? `<div class="isp-row" aria-label="三网延迟">${cells}</div>` : '';
+}
+
+function ispChartSvg(history = []) {
+  const points = history.filter((point) => point && Number.isFinite(point.t));
+  if (points.length < 2) return '<div class="spark-empty">等待三网数据</div>';
+  const width = 600;
+  const height = 150;
+  const pad = { top: 10, right: 8, bottom: 18, left: 34 };
+  const values = points.flatMap((point) => ISP_ORDER.map(([key]) => point[key])).filter(Number.isFinite);
+  const max = Math.max(...values, 10) * 1.15;
+  const t0 = points[0].t;
+  const t1 = points[points.length - 1].t;
+  const x = (t) => pad.left + ((t - t0) / Math.max(1, t1 - t0)) * (width - pad.left - pad.right);
+  const y = (v) => pad.top + (1 - v / max) * (height - pad.top - pad.bottom);
+  const grid = [0, 0.5, 1].map((ratio) => {
+    const value = max * ratio;
+    const gy = y(value);
+    return `<line x1="${pad.left}" x2="${width - pad.right}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" class="isp-grid"/>
+      <text x="${pad.left - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" class="isp-axis">${Math.round(value)}</text>`;
+  }).join('');
+  const lines = ISP_ORDER.map(([key]) => {
+    let d = '';
+    let pen = false;
+    for (const point of points) {
+      const value = point[key];
+      if (!Number.isFinite(value)) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${x(point.t).toFixed(1)} ${y(value).toFixed(1)} `;
+      pen = true;
+    }
+    return d ? `<path d="${d.trim()}" class="isp-line" data-isp="${key}"/>` : '';
+  }).join('');
+  const span = formatDuration(t1 - t0);
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="三网延迟趋势">
+    ${grid}${lines}
+    <text x="${pad.left}" y="${height - 4}" class="isp-axis">${escapeHtml(span)}前</text>
+    <text x="${width - pad.right}" y="${height - 4}" text-anchor="end" class="isp-axis">现在</text>
+  </svg>`;
+}
+
+function ispDrawerSection(detail) {
+  const isp = detail.isp;
+  if (!isp) return '';
+  const tiles = ISP_ORDER.filter(([key]) => isp[key]).map(([key, name, code]) => {
+    const item = isp[key];
+    const level = ispLevel(item.ms, item.loss);
+    return `<div class="isp-tile ${level}" data-isp="${key}">
+      <div class="isp-tile-head"><span class="isp-badge">${code}</span><b>${name}</b></div>
+      <strong>${item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`}</strong>
+      <span class="isp-tile-meta">均值 ${item.avg == null ? '—' : `${formatLatency(item.avg)} ms`} · 丢包 ${item.loss ?? 0}%</span>
+    </div>`;
+  }).join('');
+  return `
+    <section class="drawer-section isp-section">
+      <div class="section-row"><h3>三网延迟</h3><span class="hint">电信 / 联通 / 移动 · TCP 连接耗时</span></div>
+      <div class="isp-tiles">${tiles}</div>
+      <div class="isp-chart">${ispChartSvg(detail.ispHistory)}</div>
+      <div class="chart-legend isp-legend">
+        ${ISP_ORDER.map(([key, name]) => `<span data-isp="${key}"><i></i>${name}</span>`).join('')}
+        <span>最近 ${detail.ispHistory?.length || 0} 次上报</span>
+      </div>
+    </section>`;
+}
+
+function ispAverages(targets) {
+  const sums = {};
+  for (const target of targets) {
+    if (!target.isp || target.status === 'offline') continue;
+    for (const [key] of ISP_ORDER) {
+      const ms = target.isp[key]?.ms;
+      if (!Number.isFinite(ms)) continue;
+      sums[key] = sums[key] || { total: 0, n: 0 };
+      sums[key].total += ms;
+      sums[key].n += 1;
+    }
+  }
+  return ISP_ORDER.map(([key, name]) => ({
+    key,
+    name,
+    ms: sums[key]?.n ? sums[key].total / sums[key].n : null,
+  }));
 }
 
 function renderIncidents() {
@@ -829,6 +962,7 @@ function renderDrawer(detail, preserveScroll = true) {
       </section>
 
       ${target.type === 'agent' ? metricsSection : tlsSection}
+      ${ispDrawerSection(detail)}
       ${servicesSection}
       ${incidentsSection}
 
