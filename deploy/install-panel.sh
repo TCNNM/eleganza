@@ -628,6 +628,7 @@ fi
 echo
 echo "配置文件: $INSTALL_DIR/config.json"
 echo "查看日志: journalctl -u $SERVICE -f"
+echo "一键更新: curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/deploy/update-panel.sh | sudo bash"
 if [ -n "${CADDY_BACKUP:-}" ]; then
   echo "Caddyfile 备份: $CADDY_BACKUP"
 fi

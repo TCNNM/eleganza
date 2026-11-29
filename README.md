@@ -260,6 +260,36 @@ sudo systemctl enable --now caddy
 > 不使用 Caddy 时，Node 以普通用户运行，公开端口必须 ≥ 1024，且无法自动提供 HTTPS。  
 > 如果不想用 root 管道脚本，可先下载检查：`curl -fsSL ... -o /tmp/install-panel.sh && less /tmp/install-panel.sh && sudo bash /tmp/install-panel.sh`。
 
+### 一键更新
+
+安装完成后，拉取 GitHub `main` 最新代码并重启面板：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/deploy/update-panel.sh \
+  | sudo bash
+```
+
+更新脚本会：
+
+- 自动备份现有 `config.json` 和 `data/`
+- 拉取 GitHub 最新 `main`
+- 保留现有配置和历史数据
+- 重启 `eleganza` 服务
+- 保持开机自启状态
+
+自定义安装目录或分支：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/deploy/update-panel.sh \
+  | sudo env ELEGANZA_DIR=/opt/eleganza ELEGANZA_UPDATE_REF=main bash
+```
+
+更新日志：
+
+```bash
+journalctl -u eleganza -f
+```
+
 ### 4. Docker
 
 ```bash
