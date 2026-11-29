@@ -377,7 +377,7 @@ export class Globe {
     this.canvas.width = Math.round(rect.width * dpr);
     this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.radius = Math.min(rect.width, rect.height) * 0.485;
+    this.radius = Math.min(rect.width, rect.height) * 0.495;
   }
 
   geometry() {

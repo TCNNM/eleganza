@@ -2508,3 +2508,47 @@ html[data-style] body[data-page="overview"] .globe-stage {
   min-height: 0;
   margin: 0;
 }
+
+/* ===================== Force Left Servers + Maximized Center 3D Globe */
+
+html[data-style] body[data-page="overview"] .shell {
+  grid-template-columns: minmax(290px, 0.25fr) minmax(560px, 0.53fr) minmax(240px, 0.22fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+html[data-style] body[data-page="overview"] .kpis {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+
+html[data-style] body[data-page="overview"] .nodes-section {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+html[data-style] body[data-page="overview"] .hero {
+  grid-column: 2 !important;
+  grid-row: 1 / 3 !important;
+  padding: 4px 10px !important;
+  height: 100% !important;
+}
+
+html[data-style] body[data-page="overview"] .globe-panel {
+  height: 100% !important;
+  min-height: 100% !important;
+  padding: 0 !important;
+}
+
+html[data-style] body[data-page="overview"] .globe-stage {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: calc(100svh - 140px) !important;
+}
+
+html[data-style] body[data-page="overview"] .split {
+  grid-column: 3 !important;
+  grid-row: 1 / 3 !important;
+}
