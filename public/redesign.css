@@ -313,6 +313,16 @@ html[data-style="cosmos"] .drawer {
 .isp-cell.is-fair { --lv: var(--lv-fair); }
 .isp-cell.is-bad,
 .isp-cell.is-lost { --lv: var(--lv-bad); }
+.isp-cell.is-pending { --lv: var(--text-3); }
+.isp-cell.is-pending strong { color: var(--text-3); font-size: 12px; }
+
+.isp-empty {
+  grid-column: 1 / -1;
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-3);
+}
 
 .isp-name {
   grid-column: 1 / -1;

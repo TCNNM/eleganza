@@ -542,7 +542,7 @@ function nodeCard(target) {
         <strong class="${third.className}">${third.html}</strong>
       </div>
     </div>
-    ${ispRow(target.isp)}
+    ${ispRow(target.isp, target)}
     <div class="spark"></div>
     <div class="daily">
       <div class="daily-meta"><span>最近 30 天</span><b>${availability == null ? '—' : `${formatPercent(availability)}%`}</b></div>
@@ -620,10 +620,19 @@ function ispMiniBars(history = []) {
     : '<i class="is-lost"></i>')).join('');
 }
 
-function ispRow(isp) {
-  if (!isp) return '';
-  const cells = ISP_ORDER.filter(([key]) => isp[key]).map(([key, name]) => {
-    const item = isp[key];
+function ispRow(isp, target) {
+  const isAgent = target?.type === 'agent';
+  if (!isp && !isAgent) return '';
+  if (!isp && document.body.dataset.page !== 'servers') return '';
+  const cells = ISP_ORDER.map(([key, name]) => {
+    const item = isp?.[key];
+    if (!item) {
+      return `<div class="isp-cell is-pending" data-isp="${key}" title="${name} · 等待 Agent 上报">
+        <span class="isp-name"><i></i>${name}</span>
+        <strong>—</strong>
+        <span class="isp-bars" aria-hidden="true"></span>
+      </div>`;
+    }
     const level = ispLevel(item.ms, item.loss);
     const value = item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`;
     const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`} · 丢包 ${item.loss ?? 0}%`;
@@ -633,7 +642,8 @@ function ispRow(isp) {
       <span class="isp-bars" aria-hidden="true">${ispMiniBars(item.history)}</span>
     </div>`;
   }).join('');
-  return cells ? `<div class="isp-row" aria-label="三网延迟">${cells}</div>` : '';
+  const pending = !isp ? '<div class="isp-empty">更新 Agent 后开始上报三网延迟</div>' : '';
+  return `<div class="isp-row" aria-label="三网延迟">${cells}</div>${pending}`;
 }
 
 function ispChartSvg(history = []) {

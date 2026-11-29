@@ -73,6 +73,7 @@ Eleganza 把自己定位成 **只读的观测面板**，不接管代理协议、
 - **独立页面**：总览、服务器、事件、关于拆成独立网页（`/`、`/servers.html`、`/events.html`、`/about.html`），四个页面均按 16:9 桌面视图排版。
 - **总览布局**：左侧 3D 点阵地球，右侧指标与完整服务器列表；不再显示顶部主视觉文案，服务器卡片可滚动展示全部节点。
 - **IP 定位**：探针中枢按面板公网 IP 定位；Agent 按上报的公网 IP 定位；普通 HTTP/TCP 探针按解析到的 IP 定位。坐标优先使用 IP 位置，失败才回退到 `config.json` 的 `lat/lon`。Agent 还会上报 CPU、内存、磁盘和负载；定位结果缓存 6 小时。
+- **三网延迟**：Agent 可对电信 / 联通 / 移动目标做 TCP 连接测速，服务器列表卡片显示 CT/CU/CM 当前延迟、均值和丢包，详情页提供三网趋势图。
 - **服务器状态**：自动刷新间隔为 60 秒；示例节点默认不写入正式配置。
 - **30 天可用率**：按小时聚合的长期桶，按天着色；另有 1h / 24h / 7d / 30d 延迟曲线。
 - **详情抽屉**：延迟趋势、区间可用率、TLS 证书、系统负载、公网 IP、IP 位置、服务状态、历史事件、服务器元信息。
@@ -505,6 +506,17 @@ node tools/create-admin.mjs admin --reset
 ## Agent
 
 Agent 是一个纯 Bash 脚本，适用于大多数 Linux。`install-agent.sh` 自动识别 systemd（Debian / Ubuntu / Rocky 等）和 OpenRC（Alpine 等），并注册为系统服务。
+
+三网延迟默认开启，Agent 会连接内置的电信 / 联通 / 移动测试目标。可在 `/etc/eleganza-agent.env` 覆盖：
+
+```bash
+# key=host:port，ct=电信 cu=联通 cm=移动；off 关闭
+ELEGANZA_ISP="ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80"
+# 每轮每个目标连接次数，1-10
+ELEGANZA_ISP_SAMPLES=3
+```
+
+旧版 Agent 需要重新执行覆盖安装后才会开始上报三网数据；面板服务器列表会先显示「等待 Agent 上报」。
 
 ### 一行安装（SSH 中直接粘贴）
 
