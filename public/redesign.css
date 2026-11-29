@@ -2424,3 +2424,87 @@ html[data-style] body[data-page="overview"] .kpi-ring-row {
     grid-column: 3;
   }
 }
+
+/* ======================= Left Servers + Full-Height Enlarged 3D Globe */
+
+html[data-style] body[data-page="overview"] .shell {
+  grid-template-columns: minmax(300px, 0.28fr) minmax(520px, 0.48fr) minmax(250px, 0.24fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* Left Top: Compact 2x2 KPIs (30d availability top-left) */
+html[data-style] body[data-page="overview"] .kpis {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+  padding: 12px 18px 8px 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  overflow: visible;
+}
+
+html[data-style] body[data-page="overview"] .kpi-card {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--line);
+}
+
+html[data-style] body[data-page="overview"] .kpi-card:nth-child(1),
+html[data-style] body[data-page="overview"] .kpi-card:nth-child(2) {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+html[data-style] body[data-page="overview"] .kpi-value {
+  font-size: clamp(20px, 1.55vw, 25px);
+}
+
+/* Left Bottom: Server Status List */
+html[data-style] body[data-page="overview"] .nodes-section {
+  grid-column: 1;
+  grid-row: 2;
+  padding: 12px 18px 0 0;
+  border-right: 1px solid var(--line);
+  min-height: 0;
+}
+
+html[data-style] body[data-page="overview"] .nodes-section .section-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+}
+
+html[data-style] body[data-page="overview"] .node-card {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 10px 6px;
+}
+
+/* Center Full Height: Enlarged 3D Dotted Globe */
+html[data-style] body[data-page="overview"] .hero {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding: 8px 16px 6px;
+  border-bottom: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-style] body[data-page="overview"] .globe-panel {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+}
+
+html[data-style] body[data-page="overview"] .globe-stage {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+}
