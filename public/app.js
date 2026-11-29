@@ -1138,6 +1138,10 @@ function openAgentUpdateDialog() {
     toast('当前没有可更新的 Agent 服务器');
     return;
   }
+  const latestVersion = state.overview?.agentLatestVersion || '';
+  const outdated = latestVersion
+    ? agents.filter((target) => target.agent?.version && target.agent.version !== latestVersion).length
+    : 0;
 
   openDialog({
     kicker: 'AGENT UPDATE',
@@ -1150,6 +1154,7 @@ function openAgentUpdateDialog() {
       </div>
       <p class="dialog-lead">Agent 会在下一次上报时从 GitHub 下载最新探针脚本，并原地重启。服务器列表会显示「待更新」，完成后自动消失。</p>
       <p class="probe-footnote">请确保目标机可以访问 GitHub，且 Agent 服务正在运行。更新期间不会影响面板和其他服务器。</p>
+      ${outdated ? `<p class="probe-footnote">其中 ${outdated} 台仍是旧版 Agent，无法处理自动更新；请先在对应机器执行一次覆盖安装，之后再使用一键更新。</p>` : ''}
       <div class="dialog-actions">
         <button class="button ghost" type="button" id="cancel-agent-update">取消</button>
         <button class="button primary" type="button" id="confirm-agent-update">确认更新全部</button>

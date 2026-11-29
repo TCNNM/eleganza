@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { parseCookies, readJsonBody, safeEqual } from './util.mjs';
+import { LATEST_AGENT_VERSION } from './store.mjs';
 import { AccountError, SESSION_COOKIE } from './accounts.mjs';
 
 export const VERSION = '1.2.0';
@@ -592,7 +593,7 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
         return sendJson(req, res, 405, { error: 'Method Not Allowed' });
       }
       if (pathname === '/api/overview') {
-        return sendJson(req, res, 200, { ...store.overview(), version });
+        return sendJson(req, res, 200, { ...store.overview(), version, agentLatestVersion: LATEST_AGENT_VERSION });
       }
       if (pathname === '/api/incidents') {
         const limit = Number(url.searchParams.get('limit') || 50);
