@@ -1,4 +1,4 @@
-import { Globe } from './globe.js?v=20261129d';
+import { Globe } from './globe.js?v=20261129e';
 import { sparkline, TimeChart } from './charts.js';
 import {
   ACCENTS,

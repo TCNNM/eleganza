@@ -370,14 +370,17 @@ export class Globe {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    const w = rect.width || this.canvas.clientWidth;
+    const h = rect.height || this.canvas.clientHeight;
+    if (!w || !h) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.width = rect.width;
-    this.height = rect.height;
-    this.canvas.width = Math.round(rect.width * dpr);
-    this.canvas.height = Math.round(rect.height * dpr);
+    this.width = w;
+    this.height = h;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.radius = Math.min(rect.width, rect.height) * 0.48;
+    this.radius = Math.min(w, h) * 0.465;
+    this.render(performance.now(), 0);
   }
 
   geometry() {
