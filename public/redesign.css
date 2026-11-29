@@ -1755,3 +1755,229 @@ html[data-theme="light"] .appearance-popover .style-card:hover {
 html[data-theme="light"] .appearance-popover .swatch {
   color: #ffffff;
 }
+
+/* ============================================ Umbrella Theme (Meridian Style) */
+
+html[data-accent="crimson"] {
+  --accent: #d42a33;
+  --accent-2: #ff525b;
+  --accent-rgb: 212, 42, 51;
+  --accent-2-rgb: 255, 82, 91;
+}
+
+.appearance-popover .swatch-row {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+html[data-style="umbrella"] {
+  --bg: #0c0c0e;
+  --panel-solid: #111114;
+  --surface: rgba(16, 16, 19, 0.88);
+  --surface-2: rgba(22, 22, 26, 0.92);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #ececef;
+  --text-2: #a0a3ad;
+  --text-3: #6c707a;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+}
+
+/* Signature red/black diagonal hazard stripe at the very top edge */
+html[data-style="umbrella"] body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 200;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--accent, #d42a33) 0 8px,
+    #0a0a0b 8px 16px
+  );
+}
+
+html[data-style="umbrella"] .sky {
+  background: #0c0c0e;
+}
+
+html[data-style="umbrella"] .aurora {
+  display: none;
+}
+
+html[data-style="umbrella"] .grid-overlay {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 36px 36px;
+  opacity: 0.7;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+/* Full-width flush topbar with subtle crimson bottom rule */
+html[data-style="umbrella"] .topbar {
+  top: 4px;
+  margin: 4px 0 0;
+  height: 56px;
+  padding: 0 var(--gutter);
+  border: 0;
+  border-radius: 0 !important;
+  background: linear-gradient(#0a0a0b 82%, rgba(10, 10, 11, 0.72));
+  box-shadow: 0 1px 0 rgba(var(--accent-rgb, 212, 42, 51), 0.38);
+}
+
+html[data-style="umbrella"] .brand-copy strong {
+  font-weight: 600;
+  letter-spacing: 0.36em;
+}
+
+html[data-style="umbrella"] .topnav {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  gap: 8px;
+}
+
+html[data-style="umbrella"] .topnav a {
+  position: relative;
+  padding: 8px 12px;
+  border-radius: 0 !important;
+  text-transform: uppercase;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-style="umbrella"] .topnav a:hover {
+  color: var(--text);
+}
+
+html[data-style="umbrella"] .topnav a.is-active {
+  padding-left: 12px;
+  color: var(--text);
+}
+
+html[data-style="umbrella"] .topnav a.is-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  top: auto;
+  width: auto;
+  height: 2px;
+  transform: none;
+  border-radius: 0;
+  background: var(--accent);
+}
+
+/* Industrial sharp cards with 44px crimson top-left accent bar */
+html[data-style="umbrella"] .kpi-card,
+html[data-style="umbrella"] .node-card,
+html[data-style="umbrella"] .globe-panel,
+html[data-style="umbrella"] .panel {
+  position: relative;
+  border: 1px solid var(--line);
+  border-top-color: var(--line-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+html[data-style="umbrella"] .kpi-card::after,
+html[data-style="umbrella"] .globe-panel::after,
+html[data-style="umbrella"] .panel::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 44px;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+html[data-style="umbrella"] .node-card:hover,
+html[data-style="umbrella"] .node-card:focus-visible {
+  transform: none;
+  border-color: rgba(var(--accent-rgb, 212, 42, 51), 0.45);
+  background: rgba(24, 24, 28, 0.96);
+  box-shadow: none;
+}
+
+html[data-style="umbrella"] .section-index {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-width: auto;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+html[data-style="umbrella"] .section-title h2,
+html[data-style="umbrella"] .kpi-label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+html[data-style="umbrella"] .meter-fill,
+html[data-style="umbrella"] .kpi-meter span {
+  background: var(--accent) !important;
+}
+
+html[data-style="umbrella"] .meter-track,
+html[data-style="umbrella"] .kpi-meter {
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-style="umbrella"] .clock-chip,
+html[data-style="umbrella"] .icon-button,
+html[data-style="umbrella"] .account-trigger,
+html[data-style="umbrella"] .search-box,
+html[data-style="umbrella"] .filters,
+html[data-style="umbrella"] .isp-cell,
+html[data-style="umbrella"] .button {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.025);
+  border-color: var(--line);
+}
+
+html[data-style="umbrella"] .button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 11.5px;
+}
+
+/* Umbrella preview card inside Appearance Studio */
+.appearance-popover .style-preview.umbrella {
+  position: relative;
+  background: #0c0c0e;
+  border-color: rgba(212, 42, 51, 0.35);
+}
+
+.appearance-popover .style-preview.umbrella::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: repeating-linear-gradient(-45deg, #d42a33 0 4px, #0a0a0b 4px 8px);
+}
+
+.appearance-popover .style-preview.umbrella .sp-orb {
+  border-color: #d42a33;
+  background: rgba(212, 42, 51, 0.15);
+}

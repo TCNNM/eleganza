@@ -11,10 +11,10 @@ const MAX_USERS = 500;
 const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/;
 
 export const DEFAULT_PREFERENCES = Object.freeze({
-  style: 'cosmos',
-  accent: 'mint',
+  style: 'umbrella',
+  accent: 'crimson',
   density: 'comfortable',
-  radius: 'soft',
+  radius: 'sharp',
   font: 'sans',
   effects: true,
   motion: true,
@@ -22,8 +22,8 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 });
 
 export const PREFERENCE_OPTIONS = Object.freeze({
-  style: ['cosmos', 'paper', 'terminal', 'gilded', 'aurora', 'obsidian', 'nord', 'dawn'],
-  accent: ['mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'],
+  style: ['umbrella', 'cosmos', 'paper', 'terminal', 'gilded', 'aurora', 'obsidian', 'nord', 'dawn'],
+  accent: ['crimson', 'mint', 'azure', 'violet', 'amber', 'rose', 'champagne', 'lime'],
   density: ['comfortable', 'compact'],
   radius: ['sharp', 'soft', 'pill'],
   font: ['sans', 'mono', 'serif'],

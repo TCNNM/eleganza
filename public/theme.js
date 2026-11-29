@@ -1,9 +1,9 @@
 // Appearance preferences: persisted locally, and synced to the account when signed in.
 export const DEFAULT_PREFERENCES = Object.freeze({
-  style: 'cosmos',
-  accent: 'mint',
+  style: 'umbrella',
+  accent: 'crimson',
   density: 'comfortable',
-  radius: 'soft',
+  radius: 'sharp',
   font: 'sans',
   effects: true,
   motion: true,
@@ -11,6 +11,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
 });
 
 export const STYLE_PRESETS = Object.freeze({
+  umbrella: { label: '保护伞', description: '红黑警示 · 工业控制台', theme: 'dark', accent: 'crimson' },
   cosmos: { label: '深空', description: '玻璃 · 极光 · 深色', theme: 'dark', accent: 'mint' },
   aurora: { label: '极光蓝', description: '深海靛蓝 · 冰青光感', theme: 'dark', accent: 'azure' },
   obsidian: { label: '曜石', description: '纯黑高对比 · 极简', theme: 'dark', accent: 'mint' },
@@ -22,6 +23,7 @@ export const STYLE_PRESETS = Object.freeze({
 });
 
 export const ACCENTS = Object.freeze({
+  crimson: { label: '猩红', color: '#d42a33', second: '#ff525b' },
   mint: { label: '薄荷', color: '#34e6c6', second: '#8b8bff' },
   azure: { label: '天青', color: '#5ba8ff', second: '#7c8bff' },
   violet: { label: '紫罗兰', color: '#a78bfa', second: '#f0abfc' },
