@@ -637,7 +637,7 @@ function ispRow(isp, target) {
     }
     const level = ispLevel(item.ms, item.loss);
     const value = item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`;
-    const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`} · 丢包 ${item.loss ?? 0}%`;
+    const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`} · 连接失败 ${item.loss ?? 0}%`;
     return `<div class="isp-cell ${level}" data-isp="${key}" title="${escapeHtml(title)}">
       <span class="isp-name"><i></i>${name}</span>
       <strong>${value}</strong>
@@ -694,7 +694,7 @@ function ispDrawerSection(detail) {
     return `<div class="isp-tile ${level}" data-isp="${key}">
       <div class="isp-tile-head"><span class="isp-badge">${code}</span><b>${name}</b></div>
       <strong>${item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`}</strong>
-      <span class="isp-tile-meta">均值 ${item.avg == null ? '—' : `${formatLatency(item.avg)} ms`} · 丢包 ${item.loss ?? 0}%</span>
+      <span class="isp-tile-meta">均值 ${item.avg == null ? '—' : `${formatLatency(item.avg)} ms`} · 连接失败 ${item.loss ?? 0}%</span>
     </div>`;
   }).join('');
   return `
@@ -1131,6 +1131,17 @@ function openDeleteTargetDialog() {
   });
 }
 
+function versionAtLeast(value, minimum) {
+  const left = String(value || '').split('.').map(Number);
+  const right = String(minimum || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const a = Number.isFinite(left[i]) ? left[i] : 0;
+    const b = Number.isFinite(right[i]) ? right[i] : 0;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+
 function openAgentUpdateDialog() {
   if (state.auth?.user?.role !== 'admin') return;
   const agents = (state.overview?.targets || []).filter((target) => target.type === 'agent');
@@ -1138,10 +1149,7 @@ function openAgentUpdateDialog() {
     toast('当前没有可更新的 Agent 服务器');
     return;
   }
-  const latestVersion = state.overview?.agentLatestVersion || '';
-  const outdated = latestVersion
-    ? agents.filter((target) => target.agent?.version && target.agent.version !== latestVersion).length
-    : 0;
+  const outdated = agents.filter((target) => !versionAtLeast(target.agent?.version, '1.3.0')).length;
 
   openDialog({
     kicker: 'AGENT UPDATE',

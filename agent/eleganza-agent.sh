@@ -22,7 +22,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.0"
+VERSION="1.3.1"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -212,8 +212,16 @@ collect_services() {
 tcp_connect_ms() {
   local host="$1" port="$2" seconds start end
   if command -v curl >/dev/null 2>&1; then
-    seconds="$(curl -so /dev/null --connect-timeout 2 --max-time 3 -w '%{time_connect}' "http://${host}:${port}/" 2>/dev/null)"
-    awk -v s="$seconds" 'BEGIN { if (s + 0 > 0) printf "%.1f", s * 1000 }'
+    seconds="$(curl -so /dev/null --connect-timeout 2 --max-time 3 \
+      -w '%{time_connect} %{time_namelookup}' "http://${host}:${port}/" 2>/dev/null)"
+    connect="${seconds%% *}"
+    lookup="${seconds#* }"
+    [ "$lookup" = "$seconds" ] && lookup=0
+    awk -v s="$connect" -v n="$lookup" 'BEGIN {
+      v = s - n
+      if (v < 0) v = s
+      if (v + 0 > 0) printf "%.1f", v * 1000
+    }'
     return
   fi
   start="$(date +%s%N 2>/dev/null)"

@@ -54,7 +54,7 @@ const ISP_HISTORY_SIZE = 90;
 
 // Agent version that this panel can update agents to. Keep in sync with
 // agent/eleganza-agent.sh.
-export const LATEST_AGENT_VERSION = '1.3.0';
+export const LATEST_AGENT_VERSION = '1.3.1';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
