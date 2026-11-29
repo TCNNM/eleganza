@@ -234,6 +234,27 @@ sudo systemctl restart eleganza
 sudo systemctl status eleganza --no-pager
 ```
 
+### 开机自启动
+
+安装脚本会自动执行 `systemctl enable eleganza` 和 `systemctl enable caddy`。检查：
+
+```bash
+systemctl is-enabled eleganza caddy
+systemctl is-active eleganza caddy
+```
+
+如果服务器重启后 Caddy 没有起来，通常是系统的 `network-online.target` 没有可用的 wait-online 服务，Caddy 因依赖失败没有启动。项目已提供 Caddy 启动修复：
+
+```bash
+sudo mkdir -p /etc/systemd/system/caddy.service.d
+sudo cp deploy/caddy-eleganza-autostart.conf \
+  /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now caddy
+```
+
+面板本身只依赖 `network.target`，不会因为等待外部网络而延迟启动。
+
 > IP + 内部证书时，浏览器首次访问会提示证书不受信任；面板生成的 Agent 命令会自动带上 `ELEGANZA_INSECURE=1`。  
 > 不使用 Caddy 时，Node 以普通用户运行，公开端口必须 ≥ 1024，且无法自动提供 HTTPS。  
 > 如果不想用 root 管道脚本，可先下载检查：`curl -fsSL ... -o /tmp/install-panel.sh && less /tmp/install-panel.sh && sudo bash /tmp/install-panel.sh`。

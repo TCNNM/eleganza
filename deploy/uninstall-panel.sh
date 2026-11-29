@@ -90,6 +90,8 @@ if [ -f "/etc/systemd/system/$SERVICE.service" ]; then
   echo "已删除 /etc/systemd/system/$SERVICE.service"
 fi
 
+rm -f /etc/systemd/system/caddy.service.d/eleganza-autostart.conf
+
 if [ "$HAVE_SYSTEMD" = "1" ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true

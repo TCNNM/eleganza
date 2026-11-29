@@ -33,6 +33,7 @@ TARBALL_URL="https://codeload.github.com/TCNNM/eleganza/tar.gz/refs/heads/main"
 INSTALL_DIR="${ELEGANZA_DIR:-/opt/eleganza}"
 SERVICE="eleganza"
 CADDYFILE_PATH="${ELEGANZA_CADDYFILE:-/etc/caddy/Caddyfile}"
+CADDY_DROPIN_DIR="/etc/systemd/system/caddy.service.d"
 
 usage() {
   cat <<'USAGE'
@@ -555,6 +556,20 @@ if [ "$USE_CADDY" = "1" ]; then
     restore_caddy
     exit 1
   fi
+  mkdir -p "$CADDY_DROPIN_DIR"
+  cat > "$CADDY_DROPIN_DIR/eleganza-autostart.conf" <<'EOF'
+[Unit]
+# Do not fail Caddy at boot when network-online.target has no wait-online provider.
+Requires=
+After=
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Restart=on-failure
+RestartSec=5
+EOF
+  systemctl daemon-reload
   systemctl enable caddy >/dev/null 2>&1 || true
   if ! systemctl restart caddy; then
     echo "Caddy 启动失败，最近日志：" >&2

@@ -1,8 +1,8 @@
 [Unit]
 Description=Eleganza probe panel
 Documentation=https://github.com/your-name/eleganza
-After=network-online.target
-Wants=network-online.target
+After=network.target
+Wants=network.target
 
 [Service]
 Type=simple
