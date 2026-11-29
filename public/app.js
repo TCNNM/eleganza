@@ -497,45 +497,6 @@ function renderNodes() {
     const spark = $('.spark', card);
     if (spark) spark.innerHTML = sparkline(target.sparkline, { accent: accentColor(state.prefs) });
   }
-  renderOverviewResources(overview);
-}
-
-function renderOverviewResources(overview) {
-  const list = $('#res-list');
-  const count = $('#res-count');
-  if (!list) return;
-  const targets = overview?.targets || [];
-  if (count) {
-    const online = targets.filter((t) => t.status === 'online').length;
-    count.textContent = `${online}/${targets.length} 在线`;
-  }
-  if (!targets.length) {
-    list.innerHTML = '<div class="res-empty">暂无探针资源数据</div>';
-    return;
-  }
-  const pct = (val) => (Number.isFinite(val) ? Math.max(0, Math.min(100, Math.round(val))) : null);
-  const cell = (val) => {
-    const p = pct(val);
-    if (p === null) return '<span class="res-cell is-na"><b>—</b><i></i></span>';
-    const cls = p >= 85 ? 'is-hot' : (p >= 65 ? 'is-warm' : '');
-    return `<span class="res-cell ${cls}"><b>${p}%</b><i><em style="width:${p}%"></em></i></span>`;
-  };
-  list.innerHTML = targets.map((t) => {
-    const sys = t.system || {};
-    return `
-      <button type="button" class="res-row" data-res-id="${escapeHtml(t.id)}" title="查看 ${escapeHtml(t.name)} 详情">
-        <span class="res-name"><i class="dot ${escapeHtml(t.status || 'pending')}"></i><span>${escapeHtml(t.name)}</span></span>
-        ${cell(sys.cpuPct)}
-        ${cell(sys.memPct)}
-        ${cell(sys.diskPct)}
-      </button>
-    `;
-  }).join('');
-  for (const row of $$('.res-row', list)) {
-    row.addEventListener('click', () => {
-      if (row.dataset.resId) openDrawer(row.dataset.resId);
-    });
-  }
 }
 
 function nodeCard(target) {
