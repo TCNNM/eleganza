@@ -1698,7 +1698,7 @@ curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agen
         </div>
         <div class="code-block">
           <div class="code-head">
-            <span>AGENT INSTALL · 已自动绑定 agentKey</span>
+            <span>AGENT INSTALL · SYSTEMD（Debian/Ubuntu）</span>
             <button class="copy-button" type="button" data-copy-target="probe-command-code" data-label="复制命令">复制命令</button>
           </div>
           <pre id="probe-command-code" tabindex="0">${escapeHtml(command)}</pre>

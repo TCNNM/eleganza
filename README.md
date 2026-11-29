@@ -565,7 +565,13 @@ curl -fsSL https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agen
 
 ### Alpine Linux / OpenRC
 
-Alpine 需要先安装 bash 和 curl，然后**用 root 执行**（不需要 sudo）：
+Alpine 3.24 默认没有 `sudo`，请先进入 root shell（`su -`），不要直接执行 Debian/Ubuntu 的 `sudo` 命令。也可以先安装 sudo：
+
+```bash
+apk add --no-cache sudo
+```
+
+然后安装 bash、curl 和证书（root 执行）：
 
 ```bash
 apk add --no-cache bash curl ca-certificates
