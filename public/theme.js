@@ -3,8 +3,11 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   style: 'cosmos',
   accent: 'mint',
   density: 'comfortable',
+  radius: 'soft',
+  font: 'sans',
   effects: true,
   motion: true,
+  blur: true,
 });
 
 export const STYLE_PRESETS = Object.freeze({
@@ -15,14 +18,26 @@ export const STYLE_PRESETS = Object.freeze({
 });
 
 export const ACCENTS = Object.freeze({
-  mint: { color: '#34e6c6', second: '#8b8bff' },
-  azure: { color: '#5ba8ff', second: '#7c8bff' },
-  violet: { color: '#a78bfa', second: '#f0abfc' },
-  amber: { color: '#ffb85c', second: '#ff8f5c' },
-  rose: { color: '#ff7fa3', second: '#c084fc' },
-  champagne: { color: '#e6c48a', second: '#f3ddb0' },
-  lime: { color: '#7cffb2', second: '#2dd4bf' },
+  mint: { label: '薄荷', color: '#34e6c6', second: '#8b8bff' },
+  azure: { label: '天青', color: '#5ba8ff', second: '#7c8bff' },
+  violet: { label: '紫罗兰', color: '#a78bfa', second: '#f0abfc' },
+  amber: { label: '琥珀', color: '#ffb85c', second: '#ff8f5c' },
+  rose: { label: '玫瑰', color: '#ff7fa3', second: '#c084fc' },
+  champagne: { label: '香槟', color: '#e6c48a', second: '#f3ddb0' },
+  lime: { label: '青柠', color: '#7cffb2', second: '#2dd4bf' },
 });
+
+export const RADIUS_OPTIONS = Object.freeze([
+  { value: 'sharp', label: '锐利' },
+  { value: 'soft', label: '柔和' },
+  { value: 'pill', label: '圆润' },
+]);
+
+export const FONT_OPTIONS = Object.freeze([
+  { value: 'sans', label: '现代' },
+  { value: 'mono', label: '等宽' },
+  { value: 'serif', label: '衬线' },
+]);
 
 const STORAGE_KEY = 'eleganza.preferences';
 
@@ -40,8 +55,11 @@ export function normalizePreferences(input, base = DEFAULT_PREFERENCES) {
     style,
     accent: oneOf(merged.accent, Object.keys(ACCENTS), STYLE_PRESETS[style].accent),
     density: oneOf(merged.density, ['comfortable', 'compact'], 'comfortable'),
+    radius: oneOf(merged.radius, ['sharp', 'soft', 'pill'], 'soft'),
+    font: oneOf(merged.font, ['sans', 'mono', 'serif'], 'sans'),
     effects: merged.effects !== false,
     motion: merged.motion !== false,
+    blur: merged.blur !== false,
   };
 }
 
@@ -79,13 +97,16 @@ export function applyPreferences(preferences) {
   root.dataset.theme = style.theme;
   root.dataset.accent = prefs.accent;
   root.dataset.density = prefs.density;
+  root.dataset.radius = prefs.radius;
+  root.dataset.font = prefs.font;
   root.dataset.effects = prefs.effects ? 'on' : 'off';
   root.dataset.motion = prefs.motion ? 'on' : 'off';
+  root.dataset.blur = prefs.blur ? 'on' : 'off';
   root.style.colorScheme = style.theme;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    const colors = { cosmos: '#05070d', paper: '#f4efe5', terminal: '#020604', gilded: '#07080d' };
-    meta.setAttribute('content', colors[prefs.style] || '#05070d');
+    const colors = { cosmos: '#07090d', paper: '#f4efe5', terminal: '#020604', gilded: '#07080d' };
+    meta.setAttribute('content', colors[prefs.style] || '#07090d');
   }
   return prefs;
 }

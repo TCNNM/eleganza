@@ -3,6 +3,8 @@ import { sparkline, TimeChart } from './charts.js';
 import {
   ACCENTS,
   DEFAULT_PREFERENCES,
+  FONT_OPTIONS,
+  RADIUS_OPTIONS,
   STYLE_PRESETS,
   accentColor,
   applyPreferences,
@@ -1274,17 +1276,141 @@ function formatDate(ms) {
   return new Date(ms).toLocaleString('zh-CN', { hour12: false });
 }
 
+function renderAppearancePopover() {
+  if (!els.appearancePopover || els.appearancePopover.dataset.studioReady === '1') return;
+  const styleCards = Object.entries(STYLE_PRESETS).map(([key, preset]) => `
+    <button type="button" class="style-card" data-pref="style" data-value="${key}">
+      <span class="style-preview ${key}" aria-hidden="true">
+        <span class="sp-bar"><i></i><i></i><i></i></span>
+        <span class="sp-body">
+          <span class="sp-orb"></span>
+          <span class="sp-lines"><i></i><i></i></span>
+        </span>
+      </span>
+      <span class="style-meta">
+        <b>${preset.label}</b>
+        <small>${preset.description}</small>
+      </span>
+    </button>
+  `).join('');
+
+  const swatches = Object.entries(ACCENTS).map(([key, item]) => `
+    <button type="button" class="swatch" data-pref="accent" data-value="${key}"
+      style="--swatch:${item.color};--swatch-2:${item.second}"
+      title="${item.label}" aria-label="${item.label}">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.2 6.5 11.2 12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  `).join('');
+
+  const radiusBtns = RADIUS_OPTIONS.map((opt) => `
+    <button type="button" data-pref="radius" data-value="${opt.value}">${opt.label}</button>
+  `).join('');
+
+  const fontBtns = FONT_OPTIONS.map((opt) => `
+    <button type="button" data-pref="font" data-value="${opt.value}">${opt.label}</button>
+  `).join('');
+
+  els.appearancePopover.innerHTML = `
+    <div class="popover-head studio-head">
+      <div>
+        <span class="popover-kicker">APPEARANCE STUDIO</span>
+        <strong>外观与显示</strong>
+      </div>
+      <button class="popover-close" type="button" data-close-popover aria-label="关闭外观设置">
+        <svg viewBox="0 0 20 20" fill="none"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="studio-scroll">
+      <div class="pref-group">
+        <div class="pref-head">
+          <span class="pref-label">主题风格</span>
+          <span class="pref-current" id="pref-style-name">深空</span>
+        </div>
+        <div class="style-grid" data-pref-group="style" role="group" aria-label="主题风格">
+          ${styleCards}
+        </div>
+      </div>
+
+      <div class="pref-group">
+        <div class="pref-head">
+          <span class="pref-label">强调色</span>
+          <span class="pref-current" id="pref-accent-name">薄荷</span>
+        </div>
+        <div class="swatch-row" data-pref-group="accent" role="group" aria-label="强调色">
+          ${swatches}
+        </div>
+      </div>
+
+      <div class="pref-grid-2">
+        <div class="pref-group">
+          <span class="pref-label">信息密度</span>
+          <div class="segmented" data-pref-group="density" role="group" aria-label="信息密度">
+            <button type="button" data-pref="density" data-value="comfortable">舒适</button>
+            <button type="button" data-pref="density" data-value="compact">紧凑</button>
+          </div>
+        </div>
+        <div class="pref-group">
+          <span class="pref-label">圆角风格</span>
+          <div class="segmented" data-pref-group="radius" role="group" aria-label="圆角风格">
+            ${radiusBtns}
+          </div>
+        </div>
+      </div>
+
+      <div class="pref-group">
+        <span class="pref-label">界面字体</span>
+        <div class="segmented" data-pref-group="font" role="group" aria-label="界面字体">
+          ${fontBtns}
+        </div>
+      </div>
+
+      <div class="pref-toggles">
+        <label class="switch-row">
+          <span><b>背景光效</b><small>极光、点阵网格与微噪点</small></span>
+          <input type="checkbox" data-toggle="effects" />
+          <i aria-hidden="true"></i>
+        </label>
+        <label class="switch-row">
+          <span><b>动效与地球旋转</b><small>关闭后减少页面动态效果</small></span>
+          <input type="checkbox" data-toggle="motion" />
+          <i aria-hidden="true"></i>
+        </label>
+        <label class="switch-row">
+          <span><b>玻璃磨砂质感</b><small>关闭可降低低配设备 GPU 占用</small></span>
+          <input type="checkbox" data-toggle="blur" />
+          <i aria-hidden="true"></i>
+        </label>
+      </div>
+    </div>
+
+    <div class="popover-foot">
+      <span class="pref-scope-badge" id="pref-scope">偏好保存在本机</span>
+      <button class="text-button" id="pref-reset" type="button">恢复默认</button>
+    </div>
+  `;
+  els.appearancePopover.dataset.studioReady = '1';
+  els.prefScope = $('#pref-scope', els.appearancePopover);
+}
+
 function syncAppearanceControls() {
   if (!els.appearancePopover) return;
+  renderAppearancePopover();
   const prefs = state.prefs || DEFAULT_PREFERENCES;
   $$('[data-pref]', els.appearancePopover).forEach((button) => {
-    button.classList.toggle('is-active', String(prefs[button.dataset.pref]) === button.dataset.value);
+    const active = String(prefs[button.dataset.pref]) === button.dataset.value;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
   });
   $$('[data-toggle]', els.appearancePopover).forEach((input) => {
     input.checked = Boolean(prefs[input.dataset.toggle]);
   });
+  const styleName = $('#pref-style-name', els.appearancePopover);
+  if (styleName) styleName.textContent = STYLE_PRESETS[prefs.style]?.label || prefs.style;
+  const accentName = $('#pref-accent-name', els.appearancePopover);
+  if (accentName) accentName.textContent = ACCENTS[prefs.accent]?.label || prefs.accent;
   if (els.prefScope) {
-    els.prefScope.textContent = state.auth?.user ? `保存到 @${state.auth.user.username}` : '偏好保存在本机';
+    els.prefScope.textContent = state.auth?.user ? `已同步至 @${state.auth.user.username}` : '偏好保存在本机';
   }
 }
 
