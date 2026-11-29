@@ -15,6 +15,9 @@
 #   ELEGANZA_MOUNTS          space separated mount points, default "/"
 #   ELEGANZA_INSECURE        "1" to skip TLS verification (self-signed only)
 #   ELEGANZA_AGENT_ENV       env file path, default /etc/eleganza-agent.env
+#   ELEGANZA_ISP             three-network TCP latency targets, "key=host:port ..."
+#                            keys: ct (电信) cu (联通) cm (移动); "off" to disable
+#   ELEGANZA_ISP_SAMPLES     TCP connects per target per report, default 3
 
 set -uo pipefail
 
@@ -63,6 +66,11 @@ INTERVAL="${ELEGANZA_INTERVAL:-20}"
 MOUNTS="${ELEGANZA_MOUNTS:-/}"
 SERVICES="${ELEGANZA_SERVICES:-}"
 INSECURE="${ELEGANZA_INSECURE:-0}"
+ISP_TARGETS="${ELEGANZA_ISP:-ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80}"
+ISP_SAMPLES="${ELEGANZA_ISP_SAMPLES:-3}"
+case "$ISP_SAMPLES" in ''|*[!0-9]*) ISP_SAMPLES=3 ;; esac
+[ "$ISP_SAMPLES" -lt 1 ] && ISP_SAMPLES=1
+[ "$ISP_SAMPLES" -gt 10 ] && ISP_SAMPLES=10
 
 case "$INTERVAL" in
   ''|*[!0-9]*) INTERVAL=20 ;;
@@ -191,10 +199,70 @@ collect_services() {
   printf '%s' "$output"
 }
 
+# Prints one TCP connect time in ms, or nothing on failure.
+tcp_connect_ms() {
+  local host="$1" port="$2" seconds start end
+  if command -v curl >/dev/null 2>&1; then
+    seconds="$(curl -so /dev/null --connect-timeout 2 --max-time 3 -w '%{time_connect}' "http://${host}:${port}/" 2>/dev/null)"
+    awk -v s="$seconds" 'BEGIN { if (s + 0 > 0) printf "%.1f", s * 1000 }'
+    return
+  fi
+  start="$(date +%s%N 2>/dev/null)"
+  case "$start" in *N|'') return ;; esac
+  if timeout 2 bash -c "exec 3<>/dev/tcp/${host}/${port}" 2>/dev/null; then
+    end="$(date +%s%N)"
+    awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f", (b - a) / 1000000 }'
+  fi
+}
+
+# Measures one ISP target: prints {"key":..,"ms":..,"loss":..}
+measure_isp() {
+  local key="$1" host="$2" port="$3" i value sum=0 ok=0 best=""
+  for i in $(seq 1 "$ISP_SAMPLES"); do
+    value="$(tcp_connect_ms "$host" "$port")"
+    if [ -n "$value" ]; then
+      ok=$((ok + 1))
+      sum="$(awk -v a="$sum" -v b="$value" 'BEGIN { printf "%.1f", a + b }')"
+    fi
+  done
+  if [ "$ok" -gt 0 ]; then
+    best="$(awk -v s="$sum" -v n="$ok" 'BEGIN { printf "%.1f", s / n }')"
+  fi
+  printf '{"key":"%s","ms":%s,"loss":%s}' "$key" "${best:-null}" \
+    "$(awk -v ok="$ok" -v n="$ISP_SAMPLES" 'BEGIN { printf "%.0f", (n - ok) * 100 / n }')"
+}
+
+collect_isp() {
+  local entry key addr host port tmp output sep file
+  case "$ISP_TARGETS" in ''|off|OFF|0|none) return ;; esac
+  tmp="$(mktemp -d 2>/dev/null || echo "/tmp/eleganza-isp.$$")"
+  mkdir -p "$tmp"
+  for entry in $ISP_TARGETS; do
+    key="${entry%%=*}"
+    addr="${entry#*=}"
+    case "$key" in ct|cu|cm) ;; *) continue ;; esac
+    host="${addr%:*}"
+    port="${addr##*:}"
+    [ "$host" = "$addr" ] && port=80
+    case "$port" in ''|*[!0-9]*) port=80 ;; esac
+    measure_isp "$key" "$host" "$port" > "$tmp/$key" &
+  done
+  wait
+  output=""
+  sep=""
+  for file in "$tmp"/ct "$tmp"/cu "$tmp"/cm; do
+    [ -s "$file" ] || continue
+    output="${output}${sep}$(cat "$file")"
+    sep=","
+  done
+  rm -rf "$tmp"
+  printf '%s' "$output"
+}
+
 build_payload() {
   local host platform kernel uptime load cores cpu_model cpu_usage
   local load1 load5 load15 mem_total_kb mem_avail_kb mem_used disks services rx tx net_line
-  local public_ip location_json payload
+  local public_ip location_json payload isp
 
   host="${ELEGANZA_NODE_NAME:-$(hostname 2>/dev/null || echo unknown)}"
   kernel="$(uname -r 2>/dev/null || echo unknown)"
@@ -230,6 +298,7 @@ build_payload() {
 
   disks="$(collect_disks)"
   services="$(collect_services)"
+  isp="$(collect_isp)"
   collect_public_identity
   public_ip="$PUBLIC_IP"
   location_json="{\"city\":\"$(json_escape "$GEO_CITY")\",\"region\":\"$(json_escape "$GEO_REGION")\",\"country\":\"$(json_escape "$GEO_COUNTRY")\",\"lat\":${GEO_LAT:-null},\"lon\":${GEO_LON:-null}}"
@@ -239,7 +308,7 @@ build_payload() {
   rx="${1:-0}"; tx="${2:-0}"
 
   payload="$(cat <<EOF
-{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"rxBytes":$rx,"txBytes":$tx},"load":[$load1,$load5,$load15],"services":[$services]}
+{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"rxBytes":$rx,"txBytes":$tx},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
 EOF
 )"
   printf '%s' "$payload"

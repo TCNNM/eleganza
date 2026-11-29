@@ -22,6 +22,28 @@ const OUTAGES = {
 
 const SERVICES = ['nginx', 'xray', 'hysteria-server'];
 
+// Rough China Telecom / Unicom / Mobile round-trip baselines (ms) per demo node.
+const ISP_PROFILE = {
+  'hk-core': { ct: 34, cu: 28, cm: 22 },
+  'hk-edge': { ct: 41, cu: 36, cm: 27 },
+  'jp-tokyo': { ct: 72, cu: 58, cm: 96 },
+  'sg-relay': { ct: 88, cu: 104, cm: 71 },
+  'us-lax': { ct: 152, cu: 168, cm: 188 },
+  'de-fra': { ct: 236, cu: 248, cm: 214 },
+  'uk-lon': { ct: 228, cu: 241, cm: 262 },
+  'au-syd': { ct: 178, cu: 196, cm: 205 },
+  'kr-seo': { ct: 62, cu: 48, cm: 79 },
+  'in-bom': { ct: 196, cu: 212, cm: 174 },
+};
+
+export function demoIspReport(id, random = Math.random) {
+  const profile = ISP_PROFILE[id] || { ct: 120, cu: 130, cm: 140 };
+  return Object.entries(profile).map(([key, base]) => {
+    const lost = random() < 0.03;
+    return { key, ms: lost ? null : round(base * (0.9 + random() * 0.25), 1), loss: lost ? 100 : 0 };
+  });
+}
+
 function hashSeed(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i += 1) {
@@ -163,6 +185,11 @@ export function seedDemoData(store, config, now = Date.now()) {
       state.metrics = metrics;
       state.agent = makeAgent(target, profile, now, {});
       state.services = SERVICES.map((name, index) => ({ name, active: index !== 2 || target.id !== 'kr-seo' }));
+      state.isp = null;
+      state.ispHistory = [];
+      for (let i = 45; i >= 0; i -= 1) {
+        store.recordIsp(target.id, demoIspReport(target.id, random), now - i * 20_000);
+      }
     } else {
       state.metrics = null;
       state.agent = null;
@@ -268,6 +295,7 @@ export class DemoSource {
           load: [round(cpu / 25, 2), round(cpu / 30, 2), round(cpu / 35, 2)],
           services: SERVICES.map((name, index) => ({ name, active: index !== 2 || target.id !== 'kr-seo' })),
           latencyMs: round(profile.base * factor * (0.9 + Math.random() * 0.2), 1),
+          isp: demoIspReport(target.id),
         }, now);
         continue;
       }

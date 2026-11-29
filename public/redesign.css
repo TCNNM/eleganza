@@ -1,0 +1,606 @@
+/* ============================================================
+   Eleganza — redesign layer ("Obsidian")
+   Loaded after style.css / appearance.css / pages.css.
+   - Global: typography scale, layout, spacing, three-network (ISP) UI.
+   - Cosmos style only: new surfaces, colours and lighting.
+   ============================================================ */
+
+:root {
+  --isp-ct: #4f9dff;
+  --isp-cu: #ff6b81;
+  --isp-cm: #3ee0a4;
+  --lv-good: #3ee0a4;
+  --lv-fair: #ffc066;
+  --lv-bad: #ff6b81;
+  --radius-card: 18px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ------------------------------------------------------------------ cosmos */
+
+html[data-style="cosmos"] {
+  --bg: #06070a;
+  --panel-solid: #0c0f14;
+  --surface: rgba(14, 17, 23, 0.78);
+  --surface-2: rgba(20, 24, 32, 0.72);
+  --line: rgba(255, 255, 255, 0.065);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --text: #f2f5fa;
+  --text-2: #a9b3c4;
+  --text-3: #7b8597;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 50px -30px rgba(0, 0, 0, 0.9);
+}
+
+html[data-style="cosmos"] .sky {
+  background:
+    radial-gradient(900px 520px at 18% -8%, rgba(var(--accent-rgb), 0.11), transparent 65%),
+    radial-gradient(760px 520px at 92% 0%, rgba(var(--accent-2-rgb), 0.09), transparent 60%),
+    radial-gradient(1100px 700px at 50% 115%, rgba(40, 70, 130, 0.12), transparent 70%),
+    #06070a;
+}
+
+html[data-style="cosmos"] .grid-overlay {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 26px 26px;
+  opacity: 0.55;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
+}
+
+html[data-style="cosmos"] .aurora {
+  opacity: 0.32;
+}
+
+/* Floating capsule top bar. Keeps the 72px vertical budget pages.css expects. */
+html[data-style="cosmos"] .topbar {
+  top: 10px;
+  height: 58px;
+  margin: 10px var(--gutter) 4px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(12, 14, 19, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+
+html[data-style="cosmos"] .brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+html[data-style="cosmos"] .topnav {
+  padding: 4px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+html[data-style="cosmos"] .topnav a {
+  padding: 6px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+html[data-style="cosmos"] .topnav a.is-active {
+  padding-left: 22px;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 6px 16px -8px rgba(0, 0, 0, 0.8);
+}
+
+html[data-style="cosmos"] .topnav a.is-active::after {
+  bottom: auto;
+  top: 50%;
+  left: 7px;
+  width: 4px;
+  height: 4px;
+  transform: translateY(-50%);
+}
+
+html[data-style="cosmos"] .icon-button,
+html[data-style="cosmos"] .account-trigger,
+html[data-style="cosmos"] .live-chip {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Cards: one surface language for KPI, node, globe and panels. */
+html[data-style="cosmos"] .kpi-card,
+html[data-style="cosmos"] .node-card,
+html[data-style="cosmos"] .globe-panel,
+html[data-style="cosmos"] .panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008) 40%),
+    var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-style="cosmos"] .globe-panel {
+  background:
+    radial-gradient(120% 80% at 50% 45%, rgba(var(--accent-rgb), 0.07), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.005)),
+    var(--surface);
+}
+
+html[data-style="cosmos"] .node-card::before {
+  inset: 14px auto 14px 0;
+  width: 3px;
+  height: auto;
+  border-radius: 0 3px 3px 0;
+  background: var(--lv-good);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+html[data-style="cosmos"] .node-card[data-status="warning"]::before { background: var(--lv-fair); opacity: 1; }
+html[data-style="cosmos"] .node-card[data-status="offline"]::before { background: var(--lv-bad); opacity: 1; }
+html[data-style="cosmos"] .node-card:hover::before { opacity: 1; }
+
+html[data-style="cosmos"] .node-card[data-status="offline"] {
+  border-color: rgba(255, 107, 129, 0.2);
+  background:
+    linear-gradient(180deg, rgba(255, 107, 129, 0.06), rgba(255, 107, 129, 0) 55%),
+    var(--surface);
+}
+
+html[data-style="cosmos"] .node-card:hover,
+html[data-style="cosmos"] .node-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.28);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 24px 60px -30px rgba(0, 0, 0, 0.95),
+    0 0 0 4px rgba(var(--accent-rgb), 0.05);
+}
+
+html[data-style="cosmos"] .node-flag {
+  border-radius: 11px;
+  border-color: var(--line-strong);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  color: var(--text);
+  font-weight: 600;
+}
+
+html[data-style="cosmos"] .status-pill {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+html[data-style="cosmos"] .kpi-icon {
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+
+html[data-style="cosmos"] .drawer {
+  background: rgba(10, 12, 16, 0.94);
+  border-left: 1px solid var(--line-strong);
+}
+
+/* ------------------------------------------------------- typography (all) */
+
+.kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.kpi-value {
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-value em {
+  font-size: 12px;
+  font-weight: 500;
+  margin-left: 3px;
+}
+
+.kpi-foot {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.node-title h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.node-title p {
+  font-size: 11.5px;
+}
+
+.stat > span {
+  font-size: 11px;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+
+.stat strong {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.stat strong em {
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.meter {
+  grid-template-columns: 36px minmax(0, 1fr) 40px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.meter-track {
+  height: 5px;
+}
+
+.daily-meta,
+.node-foot {
+  font-size: 10.5px;
+}
+
+.daily-bars {
+  height: 9px;
+  gap: 3px;
+}
+
+.daily-bars i {
+  border-radius: 2px;
+}
+
+.section-index {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 6px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.section-title h2 {
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.globe-foot,
+.globe-label,
+.globe-coord {
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------ ISP row (all) */
+
+.isp-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.isp-cell {
+  --lv: var(--text-3);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: end;
+  column-gap: 6px;
+  row-gap: 3px;
+  padding: 7px 9px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(127, 140, 160, 0.05);
+  overflow: hidden;
+}
+
+.isp-cell.is-good { --lv: var(--lv-good); }
+.isp-cell.is-fair { --lv: var(--lv-fair); }
+.isp-cell.is-bad,
+.isp-cell.is-lost { --lv: var(--lv-bad); }
+
+.isp-name {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.isp-name i,
+.isp-legend i,
+.kpi-isp i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--isp);
+  flex-shrink: 0;
+}
+
+[data-isp="ct"] { --isp: var(--isp-ct); }
+[data-isp="cu"] { --isp: var(--isp-cu); }
+[data-isp="cm"] { --isp: var(--isp-cm); }
+
+.isp-cell strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--lv);
+  white-space: nowrap;
+}
+
+.isp-cell strong em {
+  margin-left: 2px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.isp-cell.is-lost strong {
+  font-size: 12px;
+}
+
+.isp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 14px;
+  width: 40px;
+  justify-self: end;
+}
+
+.isp-bars i {
+  flex: 1;
+  min-width: 0;
+  border-radius: 1px;
+  background: var(--isp);
+  opacity: 0.55;
+}
+
+.isp-bars i:last-child {
+  opacity: 1;
+}
+
+.isp-bars i.is-lost {
+  height: 100%;
+  background: var(--lv-bad);
+  opacity: 0.35;
+}
+
+/* KPI: average three-network latency across online nodes. */
+.kpi-isp {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.kpi-isp span {
+  --lv: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(127, 140, 160, 0.05);
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.kpi-isp span.is-good { --lv: var(--lv-good); }
+.kpi-isp span.is-fair { --lv: var(--lv-fair); }
+.kpi-isp span.is-bad { --lv: var(--lv-bad); }
+
+.kpi-isp b {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lv);
+}
+
+/* Drawer section */
+.isp-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.isp-tile {
+  --lv: var(--text-2);
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--isp) 10%, transparent), transparent 70%),
+    rgba(127, 140, 160, 0.04);
+}
+
+.isp-tile.is-good { --lv: var(--lv-good); }
+.isp-tile.is-fair { --lv: var(--lv-fair); }
+.isp-tile.is-bad,
+.isp-tile.is-lost { --lv: var(--lv-bad); }
+
+.isp-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.isp-tile-head b {
+  font-weight: 500;
+}
+
+.isp-badge {
+  display: inline-grid;
+  place-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--isp) 18%, transparent);
+  color: var(--isp);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.isp-tile strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--lv);
+}
+
+.isp-tile strong em {
+  margin-left: 3px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.isp-tile-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.isp-chart {
+  height: 150px;
+  margin-top: 12px;
+}
+
+.isp-chart svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.isp-grid {
+  stroke: var(--chart-grid, rgba(148, 163, 184, 0.09));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.isp-axis {
+  fill: var(--chart-label, rgba(148, 163, 184, 0.55));
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.isp-line {
+  fill: none;
+  stroke: var(--isp);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.isp-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------- page layout tweaks */
+
+/* Overview: ISP row replaces the duplicated CPU line; keep cards compact. */
+body[data-page="overview"] .kpi-card {
+  padding: 13px 15px 12px;
+}
+
+body[data-page="overview"] .kpi-value {
+  font-size: clamp(24px, 2vw, 30px);
+}
+
+body[data-page="overview"] .kpi-foot {
+  font-size: 10.5px;
+}
+
+body[data-page="overview"] .node-card {
+  padding: 14px 15px 13px;
+}
+
+body[data-page="overview"] .isp-row {
+  margin-top: 10px;
+}
+
+body[data-page="overview"] .meters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+body[data-page="overview"] .meter {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+body[data-page="servers"] .node-card {
+  padding: 18px 18px 15px;
+}
+
+body[data-page="servers"] .node-grid,
+body[data-page="overview"] .node-grid {
+  padding-bottom: 6px;
+}
+
+@media (max-width: 960px) {
+  html[data-style="cosmos"] .topbar {
+    margin: 8px 12px 4px;
+  }
+}
+
+@media (max-width: 680px) {
+  .isp-bars {
+    display: none;
+  }
+
+  .isp-cell {
+    grid-template-columns: 1fr;
+  }
+
+  body[data-page="overview"] .meters {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .isp-tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-style="cosmos"] .node-card:hover {
+    transform: none;
+  }
+}
