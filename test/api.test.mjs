@@ -219,6 +219,20 @@ test('account system: setup, login, preferences, admin and access control', asyn
       body: '{}',
     })).status, 403);
 
+    const updateAll = await fetch(`${server.base}/api/admin/agents/update`, {
+      method: 'POST',
+      headers: { cookie: adminCookie },
+    });
+    assert.equal(updateAll.status, 200);
+    const updateAllBody = await updateAll.json();
+    assert.ok(updateAllBody.count >= 1);
+    const pendingUpdate = await (await fetch(`${server.base}/api/overview`, { headers: { cookie: adminCookie } })).json();
+    assert.equal(pendingUpdate.targets.find((target) => target.id === createdTargetBody.target.id).updateRequested, true);
+    assert.equal((await fetch(`${server.base}/api/admin/agents/update`, {
+      method: 'POST',
+      headers: { cookie: opsCookie },
+    })).status, 403);
+
     assert.equal((await fetch(`${server.base}/api/admin/targets/${createdTargetBody.target.id}`, {
       method: 'DELETE',
       headers: { cookie: opsCookie },

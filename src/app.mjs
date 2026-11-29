@@ -486,12 +486,14 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     }
     const receivedAt = Date.now();
     const agent = store.recordAgent(target.id, report, receivedAt);
+    const agentState = store.targets.get(target.id);
     return sendJson(req, res, 200, {
       ok: true,
       node: { id: target.id, name: target.name },
       serverTime: receivedAt,
       intervalSeconds: target.intervalSeconds,
       hostname: agent?.hostname || '',
+      update: agentState?.updateRequested === true,
     });
   }
 
@@ -562,6 +564,19 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
         return sendJson(req, res, 405, { error: 'Method Not Allowed' });
       }
       return handleAdminCreateTarget(req, res, user);
+    }
+
+    if (pathname === '/api/admin/agents/update') {
+      if (!user) return sendJson(req, res, 401, { error: '需要登录', loginRequired: true });
+      if (user.role !== 'admin') return sendJson(req, res, 403, { error: '需要管理员权限' });
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+      }
+      const ids = store.requestAgentUpdates();
+      await store.save();
+      log.info?.(`[Eleganza] 已请求 ${ids.length} 台 Agent 更新`);
+      return sendJson(req, res, 200, { ok: true, count: ids.length, ids });
     }
 
     if (pathname.startsWith('/api/admin/targets/')) {

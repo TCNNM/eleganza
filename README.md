@@ -74,6 +74,7 @@ Eleganza 把自己定位成 **只读的观测面板**，不接管代理协议、
 - **总览布局**：左侧 3D 点阵地球，右侧指标与完整服务器列表；不再显示顶部主视觉文案，服务器卡片可滚动展示全部节点。
 - **IP 定位**：探针中枢按面板公网 IP 定位；Agent 按上报的公网 IP 定位；普通 HTTP/TCP 探针按解析到的 IP 定位。坐标优先使用 IP 位置，失败才回退到 `config.json` 的 `lat/lon`。Agent 还会上报 CPU、内存、磁盘和负载；定位结果缓存 6 小时。
 - **三网延迟**：Agent 可对电信 / 联通 / 移动目标做 TCP 连接测速，服务器列表卡片显示 CT/CU/CM 当前延迟、均值和丢包，详情页提供三网趋势图。
+- **一键更新探针**：管理员在服务器列表点击「更新所有探针」，所有 Agent 会在下一次上报时自动从 GitHub 下载最新脚本并原地重启；服务器卡片显示待更新状态。
 - **服务器状态**：自动刷新间隔为 60 秒；示例节点默认不写入正式配置。
 - **30 天可用率**：按小时聚合的长期桶，按天着色；另有 1h / 24h / 7d / 30d 延迟曲线。
 - **详情抽屉**：延迟趋势、区间可用率、TLS 证书、系统负载、公网 IP、IP 位置、服务状态、历史事件、服务器元信息。
@@ -514,9 +515,15 @@ Agent 是一个纯 Bash 脚本，适用于大多数 Linux。`install-agent.sh` �
 ELEGANZA_ISP="ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80"
 # 每轮每个目标连接次数，1-10
 ELEGANZA_ISP_SAMPLES=3
+
+# 管理员在面板触发「更新所有探针」时，Agent 下载脚本的地址
+# 默认 GitHub main；自建镜像可覆盖
+# ELEGANZA_UPDATE_URL=https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agent/eleganza-agent.sh
 ```
 
-旧版 Agent 需要重新执行覆盖安装后才会开始上报三网数据；面板服务器列表会先显示「等待 Agent 上报」。
+旧版 Agent 需要重新执行覆盖安装后才会开始上报三网数据。也可以让管理员在服务器列表点击「更新所有探针」，1.3.0 及以上版本的 Agent 会在下一次上报时自更新。
+
+> 首次从 1.2.x 升级时，旧 Agent 还不认识自动更新信号，需要先在每台机器手动执行一次覆盖安装；完成这次引导升级后，后续就可以在面板一键更新全部探针。
 
 ### 一行安装（SSH 中直接粘贴）
 

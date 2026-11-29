@@ -42,6 +42,7 @@ function createState(target) {
     services: [],
     isp: null,
     ispHistory: [],
+    updateRequested: false,
     lastMissAt: 0,
   };
 }
@@ -50,6 +51,10 @@ function createState(target) {
 export const ISP_KEYS = ['ct', 'cu', 'cm'];
 export const ISP_NAMES = { ct: '电信', cu: '联通', cm: '移动' };
 const ISP_HISTORY_SIZE = 90;
+
+// Agent version that this panel can update agents to. Keep in sync with
+// agent/eleganza-agent.sh.
+export const LATEST_AGENT_VERSION = '1.3.0';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
@@ -154,6 +159,17 @@ export class Store {
     return state;
   }
 
+  requestAgentUpdates() {
+    const ids = [];
+    for (const [id, state] of this.targets) {
+      if (state.target.type !== 'agent') continue;
+      state.updateRequested = true;
+      ids.push(id);
+    }
+    if (ids.length) this.markDirty();
+    return ids;
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   async load() {
@@ -181,6 +197,7 @@ export class Store {
       state.metrics = saved.metrics || null;
       state.services = Array.isArray(saved.services) ? saved.services : [];
       state.isp = saved.isp || null;
+      state.updateRequested = saved.updateRequested === true;
       state.ispHistory = Array.isArray(saved.ispHistory) ? saved.ispHistory.slice(-ISP_HISTORY_SIZE) : [];
       for (const row of saved.buckets || []) {
         const bucket = fromBucketArray(row);
@@ -228,6 +245,7 @@ export class Store {
           services: state.services,
           isp: state.isp,
           ispHistory: state.ispHistory.slice(-ISP_HISTORY_SIZE),
+          updateRequested: state.updateRequested === true,
         };
       }
       const payload = {
@@ -314,6 +332,10 @@ export class Store {
     if (!state) return null;
     const previous = state.agent;
     const net = report.net || {};
+    if (state.updateRequested && String(report.agentVersion || '') === LATEST_AGENT_VERSION) {
+      state.updateRequested = false;
+      this.markDirty();
+    }
     let rxRate = null;
     let txRate = null;
     if (previous?.at && Number.isFinite(net.rxBytes) && Number.isFinite(previous.rxBytes)) {
@@ -743,6 +765,9 @@ export class Store {
       isp: this.ispSummary(state),
       intervalSeconds: target.intervalSeconds,
       hidden: target.hidden,
+      intervalSeconds: target.intervalSeconds,
+      hidden: target.hidden,
+      updateRequested: state.updateRequested === true,
     };
   }
 

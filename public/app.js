@@ -54,6 +54,7 @@ const els = {
   clock: $('#clock'),
   refresh: $('#refresh-button'),
   probeCommandButtons: $$('[data-probe-command]'),
+  updateAllAgents: $('#update-all-agents'),
   appearanceButton: $('#appearance-button'),
   appearancePopover: $('#appearance-popover'),
   accountButton: $('#account-button'),
@@ -527,6 +528,7 @@ function nodeCard(target) {
         </div>
       </div>
       ${statusPill(status)}
+      ${target.updateRequested ? '<span class="agent-update-pill">待更新</span>' : ''}
     </header>
     <div class="node-stats">
       <div class="stat">
@@ -1129,6 +1131,49 @@ function openDeleteTargetDialog() {
   });
 }
 
+function openAgentUpdateDialog() {
+  if (state.auth?.user?.role !== 'admin') return;
+  const agents = (state.overview?.targets || []).filter((target) => target.type === 'agent');
+  if (!agents.length) {
+    toast('当前没有可更新的 Agent 服务器');
+    return;
+  }
+
+  openDialog({
+    kicker: 'AGENT UPDATE',
+    title: '更新所有探针',
+    subtitle: '向所有 Agent 下发最新探针版本。',
+    body: `
+      <div class="info-cell probe-site-cell">
+        <span>将通知</span>
+        <strong>${agents.length} 台 Agent 服务器</strong>
+      </div>
+      <p class="dialog-lead">Agent 会在下一次上报时从 GitHub 下载最新探针脚本，并原地重启。服务器列表会显示「待更新」，完成后自动消失。</p>
+      <p class="probe-footnote">请确保目标机可以访问 GitHub，且 Agent 服务正在运行。更新期间不会影响面板和其他服务器。</p>
+      <div class="dialog-actions">
+        <button class="button ghost" type="button" id="cancel-agent-update">取消</button>
+        <button class="button primary" type="button" id="confirm-agent-update">确认更新全部</button>
+      </div>`,
+  });
+
+  const confirm = $('#confirm-agent-update', els.dialogBody);
+  $('#cancel-agent-update', els.dialogBody)?.addEventListener('click', closeDialog);
+  confirm.addEventListener('click', async () => {
+    confirm.disabled = true;
+    confirm.textContent = '正在下发…';
+    try {
+      const result = await api('/api/admin/agents/update', { method: 'POST' });
+      closeDialog();
+      toast(`已请求 ${result.count} 台 Agent 更新`);
+      refreshOverview().catch(() => {});
+    } catch (error) {
+      confirm.disabled = false;
+      confirm.textContent = '确认更新全部';
+      dialogError(els.dialogBody, error.message);
+    }
+  });
+}
+
 // ------------------------------------------------------------------ globe setup
 
 function setupGlobe() {
@@ -1310,6 +1355,9 @@ function updateAccountUI() {
   const user = state.auth?.user;
   for (const button of els.probeCommandButtons) {
     button.hidden = user?.role !== 'admin';
+  }
+  if (els.updateAllAgents) {
+    els.updateAllAgents.hidden = user?.role !== 'admin';
   }
   if (!user) {
     els.accountAvatar.innerHTML = GUEST_AVATAR;
@@ -1927,6 +1975,7 @@ function init() {
   for (const button of els.probeCommandButtons) {
     button.addEventListener('click', openProbeCommandDialog);
   }
+  els.updateAllAgents?.addEventListener('click', openAgentUpdateDialog);
 
   els.appearanceButton.addEventListener('click', (event) => {
     event.stopPropagation();

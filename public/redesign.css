@@ -324,6 +324,32 @@ html[data-style="cosmos"] .drawer {
   color: var(--text-3);
 }
 
+.update-all-agents {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+body[data-page="overview"] .update-all-agents {
+  display: none !important;
+}
+
+.agent-update-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid rgba(79, 157, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(79, 157, 255, 0.1);
+  color: var(--isp-ct);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
 .isp-name {
   grid-column: 1 / -1;
   display: inline-flex;

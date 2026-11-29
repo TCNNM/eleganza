@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
-import { Store } from '../src/store.mjs';
+import { LATEST_AGENT_VERSION, Store } from '../src/store.mjs';
 import { DAY, HOUR } from '../src/util.mjs';
 
 async function makeStore(extra = {}) {
@@ -95,6 +95,25 @@ test('agent reports update metrics, services and rates', async () => {
   }, now + 60_000);
   assert.equal(state.metrics.net.rxRate, 10_000);
   assert.equal(state.metrics.net.txRate, 5_000);
+});
+
+test('requests agent updates and clears them on the latest version', async () => {
+  const { store } = await makeStore();
+  const ids = store.requestAgentUpdates();
+  assert.deepEqual(ids, ['agent']);
+  assert.equal(store.targets.get('agent').updateRequested, true);
+  assert.equal(store.overview().targets.find((target) => target.id === 'agent').updateRequested, true);
+
+  store.recordAgent('agent', {
+    hostname: 'sg-test',
+    agentVersion: LATEST_AGENT_VERSION,
+    cpu: { usage: 10, cores: 2 },
+    memory: { total: 1024 ** 3, used: 256 ** 3 },
+    disks: [],
+    net: {},
+  }, Date.now());
+  assert.equal(store.targets.get('agent').updateRequested, false);
+  assert.equal(store.overview().targets.find((target) => target.id === 'agent').updateRequested, false);
 });
 
 test('marks silent agents offline after the stale threshold', async () => {

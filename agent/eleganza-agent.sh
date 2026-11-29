@@ -18,10 +18,11 @@
 #   ELEGANZA_ISP             three-network TCP latency targets, "key=host:port ..."
 #                            keys: ct (电信) cu (联通) cm (移动); "off" to disable
 #   ELEGANZA_ISP_SAMPLES     TCP connects per target per report, default 3
+#   ELEGANZA_UPDATE_URL      agent script URL used by panel-triggered updates
 
 set -uo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -66,6 +67,14 @@ INTERVAL="${ELEGANZA_INTERVAL:-20}"
 MOUNTS="${ELEGANZA_MOUNTS:-/}"
 SERVICES="${ELEGANZA_SERVICES:-}"
 INSECURE="${ELEGANZA_INSECURE:-0}"
+AGENT_UPDATE_URL="${ELEGANZA_UPDATE_URL:-https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agent/eleganza-agent.sh}"
+UPDATE_REQUESTED=0
+SELF_PATH="${BASH_SOURCE[0]:-$0}"
+case "$SELF_PATH" in
+  /*) ;;
+  *) SELF_PATH="$(cd "$(dirname "$SELF_PATH")" 2>/dev/null && pwd)/$(basename "$SELF_PATH")" ;;
+esac
+SELF_PATH="$(readlink -f "$SELF_PATH" 2>/dev/null || printf '%s' "$SELF_PATH")"
 ISP_TARGETS="${ELEGANZA_ISP:-ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80}"
 ISP_SAMPLES="${ELEGANZA_ISP_SAMPLES:-3}"
 case "$ISP_SAMPLES" in ''|*[!0-9]*) ISP_SAMPLES=3 ;; esac
@@ -316,6 +325,7 @@ EOF
 
 post_report() {
   local payload="$1" output status
+  UPDATE_REQUESTED=0
   if command -v curl >/dev/null 2>&1; then
     if [ "$INSECURE" = "1" ]; then
       output="$(curl -fsS -k --max-time 20 -X POST "${ELEGANZA_URL%/}/api/agent/report" \
@@ -334,6 +344,7 @@ post_report() {
       printf '%s\n' "$output" >&2
       return 1
     fi
+    case "$output" in *'"update":true'*) UPDATE_REQUESTED=1 ;; esac
     return 0
   fi
   if command -v wget >/dev/null 2>&1; then
@@ -345,10 +356,59 @@ post_report() {
       printf '%s\n' "$output" >&2
       return 1
     fi
+    case "$output" in *'"update":true'*) UPDATE_REQUESTED=1 ;; esac
     return 0
   fi
   echo "需要 curl 或 wget" >&2
   return 2
+}
+
+download_file() {
+  local url="$1" output="$2"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 --max-time 30 "$url" -o "$output"
+    return
+  fi
+  if command -v wget >/dev/null 2>&1; then
+    wget -qO "$output" --timeout=30 --tries=2 "$url"
+    return
+  fi
+  return 1
+}
+
+self_update() {
+  local tmp first
+  case "$SELF_PATH" in
+    ''|/dev/*|/proc/*) log "无法确定 Agent 自身路径，跳过自动更新"; return 1 ;;
+  esac
+  tmp="$(mktemp "$(dirname "$SELF_PATH")/.eleganza-agent.XXXXXX" 2>/dev/null)" || tmp="$(mktemp "${TMPDIR:-/tmp}/eleganza-agent.XXXXXX" 2>/dev/null)" || return 1
+  if ! download_file "$AGENT_UPDATE_URL" "$tmp"; then
+    log "Agent 更新下载失败: $AGENT_UPDATE_URL"
+    rm -f "$tmp"
+    return 1
+  fi
+  first="$(sed -n '1p' "$tmp" | tr -d '\r')"
+  if [ "$first" != "#!/usr/bin/env bash" ] && [ "$first" != "#!/bin/bash" ]; then
+    log "Agent 更新内容不合法，已放弃"
+    rm -f "$tmp"
+    return 1
+  fi
+  if [ "$(wc -c < "$tmp" 2>/dev/null || echo 0)" -lt 1000 ]; then
+    log "Agent 更新内容过短，已放弃"
+    rm -f "$tmp"
+    return 1
+  fi
+  chmod 0755 "$tmp"
+  if ! mv -f "$tmp" "$SELF_PATH"; then
+    log "Agent 更新写入失败: $SELF_PATH"
+    rm -f "$tmp"
+    return 1
+  fi
+  log "Agent 脚本已更新，正在重启"
+  if [ "$MODE" = "loop" ]; then
+    exec "$SELF_PATH"
+  fi
+  return 0
 }
 
 run_once() {
@@ -365,6 +425,10 @@ run_once() {
   for attempt in 1 2 3; do
     if post_report "$payload"; then
       log "上报成功"
+      if [ "$UPDATE_REQUESTED" = "1" ]; then
+        log "面板请求更新 Agent，开始自更新"
+        self_update || log "Agent 自动更新失败，将在下一轮重试"
+      fi
       return 0
     fi
     if [ "$attempt" -lt 3 ]; then
