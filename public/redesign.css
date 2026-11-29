@@ -1,8 +1,9 @@
 /* ============================================================
-   Eleganza — redesign layer ("Obsidian")
+   Eleganza — UI & Layout Redesign Layer ("Obsidian v2")
    Loaded after style.css / appearance.css / pages.css.
-   - Global: typography scale, layout, spacing, three-network (ISP) UI.
-   - Cosmos style only: new surfaces, colours and lighting.
+   - Global: layout proportions, overview 4-up KPI strip,
+     adaptive node grids, typography scale, ISP UI, scrollbars.
+   - Cosmos style: refined dark surfaces, lighting & depth.
    ============================================================ */
 
 :root {
@@ -12,89 +13,128 @@
   --lv-good: #3ee0a4;
   --lv-fair: #ffc066;
   --lv-bad: #ff6b81;
-  --radius-card: 18px;
+  --radius-card: 16px;
+  --radius-sm: 10px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---------------------------------------------------------- global polish */
+
+* {
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.38);
 }
 
 /* ------------------------------------------------------------------ cosmos */
 
 html[data-style="cosmos"] {
-  --bg: #06070a;
-  --panel-solid: #0c0f14;
-  --surface: rgba(14, 17, 23, 0.78);
-  --surface-2: rgba(20, 24, 32, 0.72);
-  --line: rgba(255, 255, 255, 0.065);
-  --line-strong: rgba(255, 255, 255, 0.12);
-  --text: #f2f5fa;
-  --text-2: #a9b3c4;
-  --text-3: #7b8597;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 50px -30px rgba(0, 0, 0, 0.9);
+  --bg: #07090d;
+  --panel-solid: #0d1117;
+  --surface: rgba(15, 19, 26, 0.82);
+  --surface-2: rgba(22, 27, 36, 0.76);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --text: #f3f6fb;
+  --text-2: #a5b0c2;
+  --text-3: #727d91;
+  --shadow-card:
+    0 1px 0 rgba(255, 255, 255, 0.045) inset,
+    0 18px 44px -28px rgba(0, 0, 0, 0.88);
 }
 
 html[data-style="cosmos"] .sky {
   background:
-    radial-gradient(900px 520px at 18% -8%, rgba(var(--accent-rgb), 0.11), transparent 65%),
-    radial-gradient(760px 520px at 92% 0%, rgba(var(--accent-2-rgb), 0.09), transparent 60%),
-    radial-gradient(1100px 700px at 50% 115%, rgba(40, 70, 130, 0.12), transparent 70%),
-    #06070a;
+    radial-gradient(880px 480px at 14% -6%, rgba(var(--accent-rgb), 0.10), transparent 62%),
+    radial-gradient(720px 480px at 90% 2%, rgba(var(--accent-2-rgb), 0.08), transparent 58%),
+    radial-gradient(1040px 640px at 50% 112%, rgba(36, 66, 124, 0.10), transparent 68%),
+    #07090d;
 }
 
 html[data-style="cosmos"] .grid-overlay {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-  background-size: 26px 26px;
-  opacity: 0.55;
-  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  opacity: 0.42;
+  mask-image: radial-gradient(ellipse 78% 58% at 50% 0%, #000 10%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 58% at 50% 0%, #000 10%, transparent 72%);
 }
 
 html[data-style="cosmos"] .aurora {
-  opacity: 0.32;
+  opacity: 0.24;
 }
 
-/* Floating capsule top bar. Keeps the 72px vertical budget pages.css expects. */
+/* Floating glass capsule topbar */
 html[data-style="cosmos"] .topbar {
   top: 10px;
-  height: 58px;
+  height: 56px;
   margin: 10px var(--gutter) 4px;
   padding: 0 10px 0 12px;
   border: 1px solid var(--line);
-  border-radius: 18px;
-  background: rgba(12, 14, 19, 0.7);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  border-radius: 16px;
+  background: rgba(13, 16, 22, 0.74);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 16px 36px -22px rgba(0, 0, 0, 0.9);
 }
 
 html[data-style="cosmos"] .brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
 }
 
 html[data-style="cosmos"] .topnav {
-  padding: 4px;
+  padding: 3px;
   gap: 2px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.025);
 }
 
 html[data-style="cosmos"] .topnav a {
-  padding: 6px 16px;
+  padding: 6px 15px;
   border-radius: 9px;
   font-size: 13px;
   font-weight: 500;
+  transition: color 0.18s var(--ease-out), background 0.18s var(--ease-out);
+}
+
+html[data-style="cosmos"] .topnav a:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.045);
 }
 
 html[data-style="cosmos"] .topnav a.is-active {
-  padding-left: 22px;
+  padding-left: 21px;
   color: #fff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 6px 16px -8px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.05));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.09) inset,
+    0 6px 16px -8px rgba(0, 0, 0, 0.8);
 }
 
 html[data-style="cosmos"] .topnav a.is-active::after {
   bottom: auto;
   top: 50%;
-  left: 7px;
+  left: 8px;
   width: 4px;
   height: 4px;
   transform: translateY(-50%);
@@ -105,9 +145,16 @@ html[data-style="cosmos"] .account-trigger,
 html[data-style="cosmos"] .live-chip {
   border-color: var(--line);
   background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.18s var(--ease-out), background 0.18s var(--ease-out);
 }
 
-/* Cards: one surface language for KPI, node, globe and panels. */
+html[data-style="cosmos"] .icon-button:hover,
+html[data-style="cosmos"] .account-trigger:hover {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* Unified surface language for cards & panels */
 html[data-style="cosmos"] .kpi-card,
 html[data-style="cosmos"] .node-card,
 html[data-style="cosmos"] .globe-panel,
@@ -115,16 +162,32 @@ html[data-style="cosmos"] .panel {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008) 40%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0.006) 38%),
     var(--surface);
   box-shadow: var(--shadow-card);
 }
 
+html[data-style="cosmos"] .kpi-card {
+  transition: border-color 0.2s var(--ease-out), transform 0.2s var(--ease-out);
+}
+
+html[data-style="cosmos"] .kpi-card:hover {
+  border-color: var(--line-strong);
+}
+
 html[data-style="cosmos"] .globe-panel {
   background:
-    radial-gradient(120% 80% at 50% 45%, rgba(var(--accent-rgb), 0.07), transparent 60%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.005)),
+    radial-gradient(115% 75% at 50% 46%, rgba(var(--accent-rgb), 0.065), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.004)),
     var(--surface);
+}
+
+html[data-style="cosmos"] .node-card {
+  transition:
+    transform 0.22s var(--ease-out),
+    border-color 0.22s var(--ease-out),
+    box-shadow 0.22s var(--ease-out),
+    background 0.22s var(--ease-out);
 }
 
 html[data-style="cosmos"] .node-card::before {
@@ -134,34 +197,44 @@ html[data-style="cosmos"] .node-card::before {
   border-radius: 0 3px 3px 0;
   background: var(--lv-good);
   opacity: 0;
-  transition: opacity 0.25s;
+  transition: opacity 0.22s var(--ease-out);
 }
 
-html[data-style="cosmos"] .node-card[data-status="warning"]::before { background: var(--lv-fair); opacity: 1; }
-html[data-style="cosmos"] .node-card[data-status="offline"]::before { background: var(--lv-bad); opacity: 1; }
-html[data-style="cosmos"] .node-card:hover::before { opacity: 1; }
+html[data-style="cosmos"] .node-card[data-status="warning"]::before {
+  background: var(--lv-fair);
+  opacity: 1;
+}
+
+html[data-style="cosmos"] .node-card[data-status="offline"]::before {
+  background: var(--lv-bad);
+  opacity: 1;
+}
+
+html[data-style="cosmos"] .node-card:hover::before {
+  opacity: 1;
+}
 
 html[data-style="cosmos"] .node-card[data-status="offline"] {
-  border-color: rgba(255, 107, 129, 0.2);
+  border-color: rgba(255, 107, 129, 0.22);
   background:
-    linear-gradient(180deg, rgba(255, 107, 129, 0.06), rgba(255, 107, 129, 0) 55%),
+    linear-gradient(180deg, rgba(255, 107, 129, 0.065), rgba(255, 107, 129, 0) 55%),
     var(--surface);
 }
 
 html[data-style="cosmos"] .node-card:hover,
 html[data-style="cosmos"] .node-card:focus-visible {
   transform: translateY(-2px);
-  border-color: rgba(var(--accent-rgb), 0.28);
+  border-color: rgba(var(--accent-rgb), 0.3);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 24px 60px -30px rgba(0, 0, 0, 0.95),
-    0 0 0 4px rgba(var(--accent-rgb), 0.05);
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 22px 52px -28px rgba(0, 0, 0, 0.95),
+    0 0 0 3px rgba(var(--accent-rgb), 0.055);
 }
 
 html[data-style="cosmos"] .node-flag {
-  border-radius: 11px;
+  border-radius: 10px;
   border-color: var(--line-strong);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.02));
   color: var(--text);
   font-weight: 600;
 }
@@ -178,17 +251,32 @@ html[data-style="cosmos"] .kpi-icon {
   border: 1px solid var(--line);
 }
 
+html[data-style="cosmos"] .search-box,
+html[data-style="cosmos"] .filters {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.028);
+}
+
+html[data-style="cosmos"] .search-box:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.42);
+  background: rgba(255, 255, 255, 0.045);
+}
+
 html[data-style="cosmos"] .drawer {
-  background: rgba(10, 12, 16, 0.94);
+  background: rgba(11, 14, 20, 0.94);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   border-left: 1px solid var(--line-strong);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.65);
 }
 
 /* ------------------------------------------------------- typography (all) */
 
 .kpi-label {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--text-2);
+  letter-spacing: 0.01em;
 }
 
 .kpi-value {
@@ -196,12 +284,14 @@ html[data-style="cosmos"] .drawer {
   font-weight: 650;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  line-height: 1.08;
 }
 
 .kpi-value em {
   font-size: 12px;
   font-weight: 500;
   margin-left: 3px;
+  color: var(--text-3);
 }
 
 .kpi-foot {
@@ -210,8 +300,9 @@ html[data-style="cosmos"] .drawer {
 }
 
 .node-title h3 {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .node-title p {
@@ -219,31 +310,33 @@ html[data-style="cosmos"] .drawer {
 }
 
 .stat > span {
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0;
   color: var(--text-3);
 }
 
 .stat strong {
   font-family: var(--font-sans);
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 620;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat strong em {
-  font-size: 11px;
+  font-size: 10.5px;
   margin-left: 2px;
 }
 
 .meter {
-  grid-template-columns: 36px minmax(0, 1fr) 40px;
+  grid-template-columns: 34px minmax(0, 1fr) 38px;
   font-size: 10.5px;
   color: var(--text-2);
 }
 
 .meter-track {
   height: 5px;
+  border-radius: 999px;
 }
 
 .daily-meta,
@@ -252,8 +345,8 @@ html[data-style="cosmos"] .drawer {
 }
 
 .daily-bars {
-  height: 9px;
-  gap: 3px;
+  height: 8px;
+  gap: 2.5px;
 }
 
 .daily-bars i {
@@ -263,7 +356,7 @@ html[data-style="cosmos"] .drawer {
 .section-index {
   display: inline-grid;
   place-items: center;
-  min-width: 26px;
+  min-width: 24px;
   height: 20px;
   padding: 0 6px;
   border: 1px solid rgba(var(--accent-rgb), 0.3);
@@ -271,6 +364,7 @@ html[data-style="cosmos"] .drawer {
   background: rgba(var(--accent-rgb), 0.08);
   color: var(--accent);
   font-size: 10px;
+  font-weight: 600;
 }
 
 .section-title h2 {
@@ -290,7 +384,7 @@ html[data-style="cosmos"] .drawer {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .isp-cell {
@@ -302,11 +396,16 @@ html[data-style="cosmos"] .drawer {
   align-items: end;
   column-gap: 6px;
   row-gap: 3px;
-  padding: 7px 9px 7px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(127, 140, 160, 0.05);
+  border-radius: var(--radius-sm);
+  background: rgba(127, 140, 160, 0.045);
   overflow: hidden;
+  transition: border-color 0.18s var(--ease-out), background 0.18s var(--ease-out);
+}
+
+.node-card:hover .isp-cell {
+  background: rgba(127, 140, 160, 0.07);
 }
 
 .isp-cell.is-good { --lv: var(--lv-good); }
@@ -318,16 +417,16 @@ html[data-style="cosmos"] .drawer {
 
 .isp-empty {
   grid-column: 1 / -1;
-  margin-top: 5px;
+  margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 9.5px;
   color: var(--text-3);
 }
 
 .update-all-agents {
-  height: 36px;
+  height: 34px;
   padding: 0 12px;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
@@ -355,7 +454,7 @@ body[data-page="overview"] .update-all-agents {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-2);
 }
 
@@ -374,8 +473,8 @@ body[data-page="overview"] .update-all-agents {
 [data-isp="cm"] { --isp: var(--isp-cm); }
 
 .isp-cell strong {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 620;
   line-height: 1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -386,21 +485,21 @@ body[data-page="overview"] .update-all-agents {
 .isp-cell strong em {
   margin-left: 2px;
   font-style: normal;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 400;
   color: var(--text-3);
 }
 
 .isp-cell.is-lost strong {
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .isp-bars {
   display: flex;
   align-items: flex-end;
   gap: 1.5px;
-  height: 14px;
-  width: 40px;
+  height: 13px;
+  width: 34px;
   justify-self: end;
 }
 
@@ -422,24 +521,24 @@ body[data-page="overview"] .update-all-agents {
   opacity: 0.35;
 }
 
-/* KPI: average three-network latency across online nodes. */
+/* KPI: average three-network latency across online nodes */
 .kpi-isp {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 10px;
+  gap: 5px;
+  margin-top: 8px;
 }
 
 .kpi-isp span {
   --lv: var(--text-2);
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
+  gap: 4px;
+  padding: 4px 6px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: rgba(127, 140, 160, 0.05);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -455,7 +554,7 @@ body[data-page="overview"] .update-all-agents {
   color: var(--lv);
 }
 
-/* Drawer section */
+/* Drawer ISP section */
 .isp-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -505,7 +604,7 @@ body[data-page="overview"] .update-all-agents {
 .isp-tile strong {
   display: block;
   margin-top: 8px;
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 650;
   line-height: 1.1;
   letter-spacing: -0.03em;
@@ -566,19 +665,112 @@ body[data-page="overview"] .update-all-agents {
   gap: 6px;
 }
 
-/* ------------------------------------------------------- page layout tweaks */
+/* ================================================== page layout architecture */
 
-/* Overview: ISP row replaces the duplicated CPU line; keep cards compact. */
+/* Wider, breathing viewport container across all dedicated pages */
+body[data-page="overview"] .shell,
+body[data-page="servers"] .shell,
+body[data-page="events"] .shell,
+body[data-page="about"] .shell {
+  max-width: min(1720px, 100%);
+  padding: clamp(14px, 2vh, 24px) var(--gutter) clamp(14px, 2vh, 22px);
+}
+
+/* ----------------------------------------------------- Overview (index.html) */
+
+/* Better 39% globe / 61% data split so node cards never feel cramped */
+body[data-page="overview"] .shell {
+  grid-template-columns: minmax(340px, 0.78fr) minmax(0, 1.22fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px 18px;
+}
+
+body[data-page="overview"] .globe-panel {
+  padding: 14px;
+}
+
+/* Compact 4-column KPI strip on desktop -> frees ~35% more height for nodes */
+body[data-page="overview"] .kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
 body[data-page="overview"] .kpi-card {
-  padding: 13px 15px 12px;
+  padding: 12px 14px 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 body[data-page="overview"] .kpi-value {
-  font-size: clamp(24px, 2vw, 30px);
+  margin-top: 6px;
+  font-size: clamp(20px, 1.6vw, 26px);
 }
 
 body[data-page="overview"] .kpi-foot {
+  margin-top: 4px;
   font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body[data-page="overview"] .kpi-ring-row {
+  margin-top: 6px;
+}
+
+body[data-page="overview"] .kpi-ring {
+  width: 28px;
+  height: 28px;
+}
+
+body[data-page="overview"] .kpi-isp {
+  grid-template-columns: 1fr;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+body[data-page="overview"] .kpi-isp span {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+/* Restore filter & search toolbar on overview for fast node triage */
+body[data-page="overview"] .nodes-section .section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+body[data-page="overview"] .nodes-section .section-title h2 {
+  font-size: 17px;
+}
+
+body[data-page="overview"] .nodes-section .node-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body[data-page="overview"] .nodes-section .search-box {
+  width: 190px;
+  height: 32px;
+}
+
+body[data-page="overview"] .nodes-section .filters button {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+body[data-page="overview"] .node-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 2px 6px 8px 2px;
 }
 
 body[data-page="overview"] .node-card {
@@ -598,21 +790,138 @@ body[data-page="overview"] .meters {
 
 body[data-page="overview"] .meter {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 6px;
+  gap: 5px;
+}
+
+/* ----------------------------------------------------- Servers (servers.html) */
+
+body[data-page="servers"] .kpis {
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+body[data-page="servers"] .kpi-card {
+  padding: 15px 18px 14px;
+}
+
+body[data-page="servers"] .section-head {
+  gap: 12px 16px;
+  margin-bottom: 14px;
+}
+
+body[data-page="servers"] .node-grid {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+  padding: 2px 6px 10px 2px;
 }
 
 body[data-page="servers"] .node-card {
-  padding: 18px 18px 15px;
+  padding: 16px 17px 14px;
 }
 
-body[data-page="servers"] .node-grid,
-body[data-page="overview"] .node-grid {
-  padding-bottom: 6px;
+/* ------------------------------------------------------- Events (events.html) */
+
+body[data-page="events"] .split {
+  gap: 18px;
+  width: min(1440px, 100%);
+}
+
+body[data-page="events"] .incidents-panel,
+body[data-page="events"] .event-summary {
+  padding: 20px 22px;
+}
+
+body[data-page="events"] .incident-item {
+  border-radius: 10px;
+  padding-inline: 10px;
+  transition: background 0.16s var(--ease-out);
+}
+
+body[data-page="events"] .incident-item:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* --------------------------------------------------------- About (about.html) */
+
+body[data-page="about"] .split {
+  width: min(1440px, 100%);
+}
+
+body[data-page="about"] .info-panel {
+  padding: clamp(24px, 3.4vw, 42px);
+}
+
+body[data-page="about"] .about-chips span {
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 10px;
+}
+
+/* ============================================================= responsive */
+
+@media (max-width: 1420px) {
+  body[data-page="overview"] .shell {
+    grid-template-columns: minmax(320px, 0.82fr) minmax(0, 1.18fr);
+  }
+
+  body[data-page="overview"] .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body[data-page="overview"] .kpi-isp {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Unlock viewport scroll on shorter laptop screens or narrower viewports */
+@media (max-width: 1120px), (max-height: 740px) {
+  body[data-page="overview"],
+  body[data-page="servers"],
+  body[data-page="events"],
+  body[data-page="about"] {
+    overflow: auto;
+  }
+
+  body[data-page="overview"] .shell,
+  body[data-page="servers"] .shell,
+  body[data-page="events"] .shell,
+  body[data-page="about"] .shell {
+    height: auto;
+    min-height: calc(100svh - 72px);
+    padding-bottom: 32px;
+  }
+
+  body[data-page="overview"] .node-grid,
+  body[data-page="servers"] .node-grid,
+  body[data-page="events"] .incident-list {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 1080px) {
+  body[data-page="overview"] .shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  body[data-page="overview"] .globe-panel {
+    height: auto;
+    min-height: 400px;
+  }
+
+  body[data-page="overview"] .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 960px) {
   html[data-style="cosmos"] .topbar {
     margin: 8px 12px 4px;
+  }
+
+  body[data-page="overview"] .nodes-section .search-box {
+    width: 100%;
   }
 }
 
@@ -630,13 +939,18 @@ body[data-page="overview"] .node-grid {
     gap: 6px;
   }
 
+  body[data-page="servers"] .node-grid {
+    grid-template-columns: 1fr;
+  }
+
   .isp-tiles {
     grid-template-columns: 1fr;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-style="cosmos"] .node-card:hover {
+  html[data-style="cosmos"] .node-card:hover,
+  html[data-style="cosmos"] .kpi-card:hover {
     transform: none;
   }
 }
