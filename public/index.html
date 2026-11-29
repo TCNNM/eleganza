@@ -230,14 +230,21 @@
     <section class="kpis" aria-label="关键指标">
       <article class="kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">服务器总数</span>
-          <span class="kpi-icon">
-            <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span class="kpi-label">30 天可用率</span>
+          <span class="kpi-icon violet">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 15l4-5 4 3 4-7 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".45"/></svg>
           </span>
         </div>
-        <div class="kpi-value"><span id="kpi-total">—</span><em>台</em></div>
-        <div class="kpi-foot" id="kpi-total-foot">覆盖 — 个地区</div>
-        <div class="kpi-visual" id="kpi-status-dots"></div>
+        <div class="kpi-value"><span id="kpi-availability">—</span><em>%</em></div>
+        <div class="kpi-foot" id="kpi-availability-foot">基于 — 次探测</div>
+        <div class="kpi-ring-row">
+          <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,.14)" stroke-width="3"/>
+            <circle id="kpi-ring-value" cx="22" cy="22" r="18" fill="none" stroke="url(#ringGrad)" stroke-width="3" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 22 22)"/>
+            <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="44" y2="44"><stop stop-color="#34e6c6"/><stop offset="1" stop-color="#8b8bff"/></linearGradient></defs>
+          </svg>
+          <span>目标 99.9%</span>
+        </div>
       </article>
 
       <article class="kpi-card">
@@ -267,21 +274,28 @@
 
       <article class="kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">30 天可用率</span>
-          <span class="kpi-icon violet">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 15l4-5 4 3 4-7 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".45"/></svg>
+          <span class="kpi-label">服务器总数</span>
+          <span class="kpi-icon">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/></svg>
           </span>
         </div>
-        <div class="kpi-value"><span id="kpi-availability">—</span><em>%</em></div>
-        <div class="kpi-foot" id="kpi-availability-foot">基于 — 次探测</div>
-        <div class="kpi-ring-row">
-          <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
-            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,.14)" stroke-width="3"/>
-            <circle id="kpi-ring-value" cx="22" cy="22" r="18" fill="none" stroke="url(#ringGrad)" stroke-width="3" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 22 22)"/>
-            <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="44" y2="44"><stop stop-color="#34e6c6"/><stop offset="1" stop-color="#8b8bff"/></linearGradient></defs>
-          </svg>
-          <span>目标 99.9%</span>
+        <div class="kpi-value"><span id="kpi-total">—</span><em>台</em></div>
+        <div class="kpi-foot" id="kpi-total-foot">覆盖 — 个地区</div>
+        <div class="kpi-visual" id="kpi-status-dots"></div>
+      </article>
+
+      <article class="kpi-card resources-card" id="overview-resources" aria-label="实时资源负载">
+        <div class="res-head">
+          <span class="res-title"><i class="section-index">02</i> RESOURCES</span>
+          <span class="res-count" id="res-count">—</span>
         </div>
+        <div class="res-cols" aria-hidden="true">
+          <span>服务器</span>
+          <span>CPU</span>
+          <span>内存</span>
+          <span>磁盘</span>
+        </div>
+        <div class="res-list" id="res-list"></div>
       </article>
     </section>
 
