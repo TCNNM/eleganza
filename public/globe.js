@@ -248,9 +248,9 @@ export class Globe {
     this.arcs = [];
     this.land = decodeLand();
     this.landBuckets = [
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.25, fill: this.palette.land[0] },
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.45, fill: this.palette.land[1] },
-      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.9, fill: this.palette.land[2] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.5, fill: this.palette.land[0] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 1.85, fill: this.palette.land[1] },
+      { coords: new Float32Array(this.land.length * 2), count: 0, size: 2.35, fill: this.palette.land[2] },
     ];
     this.stars = Array.from({ length: 90 }, (_, index) => {
       const angle = (index * 2.399963) % (Math.PI * 2);
@@ -377,8 +377,7 @@ export class Globe {
     this.canvas.width = Math.round(rect.width * dpr);
     this.canvas.height = Math.round(rect.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const maxSafe = Math.min(rect.width, rect.height) * 0.455;
-    this.radius = Math.min(310, maxSafe);
+    this.radius = Math.min(rect.width, rect.height) * 0.48;
   }
 
   geometry() {

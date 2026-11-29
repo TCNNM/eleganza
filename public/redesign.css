@@ -2552,3 +2552,49 @@ html[data-style] body[data-page="overview"] .split {
   grid-column: 3 !important;
   grid-row: 1 / 3 !important;
 }
+
+/* ================== Full-Bleed Center Globe Stage (Max Unclipped Size) */
+
+html[data-style] body[data-page="overview"] .shell {
+  grid-template-columns: minmax(270px, 0.23fr) minmax(600px, 0.56fr) minmax(230px, 0.21fr) !important;
+}
+
+html[data-style] body[data-page="overview"] .hero {
+  padding: 0 8px !important;
+}
+
+html[data-style] body[data-page="overview"] .globe-panel {
+  position: relative;
+  overflow: hidden;
+}
+
+html[data-style] body[data-page="overview"] .globe-head {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+html[data-style] body[data-page="overview"] .globe-head button {
+  pointer-events: auto;
+}
+
+html[data-style] body[data-page="overview"] .globe-foot {
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  right: 10px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+html[data-style] body[data-page="overview"] .globe-stage {
+  position: relative !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: calc(100svh - 86px) !important;
+  margin: 0 !important;
+}
