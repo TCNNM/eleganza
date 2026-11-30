@@ -437,10 +437,10 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
     const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
-    const isHtml = file.endsWith('.html');
+    const isDynamicAsset = file.endsWith('.html') || file.endsWith('.css') || file.endsWith('.js');
     const headers = {
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': isDynamicAsset ? 'no-cache' : 'public, max-age=300',
       ETag: etag,
     };
     if (req.headers['if-none-match'] === etag) {
