@@ -22,6 +22,8 @@ function emptyBucket(hour) {
     netOutSum: 0,
     netN: 0,
     tlsDaysMin: null,
+    rxDelta: 0,
+    txDelta: 0,
   };
 }
 
@@ -92,6 +94,8 @@ function toBucketArray(bucket) {
     Math.round(bucket.netOutSum),
     bucket.netN,
     bucket.tlsDaysMin == null ? null : round(bucket.tlsDaysMin, 1),
+    Math.round(bucket.rxDelta || 0),
+    Math.round(bucket.txDelta || 0),
   ];
 }
 
@@ -110,6 +114,8 @@ function fromBucketArray(row) {
   bucket.netOutSum = row[11] || 0;
   bucket.netN = row[12] || 0;
   bucket.tlsDaysMin = row[13] == null ? null : row[13];
+  bucket.rxDelta = row[14] || 0;
+  bucket.txDelta = row[15] || 0;
   return bucket;
 }
 
@@ -301,6 +307,8 @@ export class Store {
       metrics: sample.metrics,
       netInRate: sample.netInRate,
       netOutRate: sample.netOutRate,
+      rxDelta: sample.rxDelta,
+      txDelta: sample.txDelta,
     });
 
     if (ok) {
@@ -338,10 +346,18 @@ export class Store {
     }
     let rxRate = null;
     let txRate = null;
-    if (previous?.at && Number.isFinite(net.rxBytes) && Number.isFinite(previous.rxBytes)) {
+    let rxDelta = 0;
+    let txDelta = 0;
+    const curRx = Number(net.rxBytes);
+    const curTx = Number(net.txBytes);
+    if (previous?.at && Number.isFinite(curRx) && Number.isFinite(previous.rxBytes)) {
       const seconds = Math.max(1, (now - previous.at) / 1000);
-      rxRate = Math.max(0, (net.rxBytes - previous.rxBytes) / seconds);
-      txRate = Math.max(0, (net.txBytes - previous.txBytes) / seconds);
+      rxDelta = curRx >= previous.rxBytes ? (curRx - previous.rxBytes) : Math.max(0, curRx);
+      txDelta = Number.isFinite(curTx) && Number.isFinite(previous.txBytes)
+        ? (curTx >= previous.txBytes ? (curTx - previous.txBytes) : Math.max(0, curTx))
+        : 0;
+      rxRate = rxDelta / seconds;
+      txRate = txDelta / seconds;
     }
 
     const clampPercent = (value) => (Number.isFinite(value) ? round(Math.min(100, Math.max(0, value)), 1) : null);
@@ -418,6 +434,8 @@ export class Store {
       metrics,
       netInRate: rxRate,
       netOutRate: txRate,
+      rxDelta,
+      txDelta,
     });
     return agent;
   }
@@ -514,7 +532,83 @@ export class Store {
       bucket.netInSum += sample.netInRate || 0;
       bucket.netOutSum += sample.netOutRate || 0;
     }
+    if (Number.isFinite(sample.rxDelta) && sample.rxDelta > 0) {
+      bucket.rxDelta = (bucket.rxDelta || 0) + sample.rxDelta;
+    }
+    if (Number.isFinite(sample.txDelta) && sample.txDelta > 0) {
+      bucket.txDelta = (bucket.txDelta || 0) + sample.txDelta;
+    }
     this.pruneBuckets();
+  }
+
+  trafficSummary(state, now = Date.now(), { includeHourly = false } = {}) {
+    const net = state.metrics?.net;
+    const hasAgent = state.target.type === 'agent' || Boolean(net);
+    if (!hasAgent) return null;
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const todayStartHour = Math.floor(dayStart.getTime() / HOUR);
+    const monthStartHour = Math.floor((now - 30 * DAY) / HOUR);
+    const currentHour = Math.floor(now / HOUR);
+
+    let todayRx = 0;
+    let todayTx = 0;
+    let monthRx = 0;
+    let monthTx = 0;
+
+    const bucketBytes = (bucket) => {
+      let rx = bucket.rxDelta || 0;
+      let tx = bucket.txDelta || 0;
+      if (rx === 0 && tx === 0 && bucket.netN > 0) {
+        rx = Math.round((bucket.netInSum / bucket.netN) * 3600);
+        tx = Math.round((bucket.netOutSum / bucket.netN) * 3600);
+      }
+      return { rx, tx };
+    };
+
+    for (const [hour, bucket] of state.buckets) {
+      if (hour < monthStartHour || hour > currentHour) continue;
+      const { rx, tx } = bucketBytes(bucket);
+      monthRx += rx;
+      monthTx += tx;
+      if (hour >= todayStartHour) {
+        todayRx += rx;
+        todayTx += tx;
+      }
+    }
+
+    const result = {
+      rxRate: Number.isFinite(net?.rxRate) ? Math.round(net.rxRate) : null,
+      txRate: Number.isFinite(net?.txRate) ? Math.round(net.txRate) : null,
+      bootRx: Number.isFinite(net?.rxBytes) ? Math.round(net.rxBytes) : null,
+      bootTx: Number.isFinite(net?.txBytes) ? Math.round(net.txBytes) : null,
+      todayRx: Math.round(todayRx),
+      todayTx: Math.round(todayTx),
+      monthRx: Math.round(monthRx),
+      monthTx: Math.round(monthTx),
+    };
+
+    if (includeHourly) {
+      const hourly = [];
+      for (let h = currentHour - 23; h <= currentHour; h += 1) {
+        const b = state.buckets.get(h);
+        if (!b) {
+          hourly.push({ t: h * HOUR, rxRate: 0, txRate: 0, rxBytes: 0, txBytes: 0 });
+          continue;
+        }
+        const { rx, tx } = bucketBytes(b);
+        hourly.push({
+          t: h * HOUR,
+          rxRate: b.netN ? Math.round(b.netInSum / b.netN) : Math.round(rx / 3600),
+          txRate: b.netN ? Math.round(b.netOutSum / b.netN) : Math.round(tx / 3600),
+          rxBytes: Math.round(rx),
+          txBytes: Math.round(tx),
+        });
+      }
+      result.hourly = hourly;
+    }
+
+    return result;
   }
 
   pruneBuckets(now = Date.now()) {
@@ -763,8 +857,7 @@ export class Store {
       } : null,
       services: state.services,
       isp: this.ispSummary(state),
-      intervalSeconds: target.intervalSeconds,
-      hidden: target.hidden,
+      traffic: this.trafficSummary(state, now),
       intervalSeconds: target.intervalSeconds,
       hidden: target.hidden,
       updateRequested: state.updateRequested === true,
@@ -784,6 +877,20 @@ export class Store {
       const stats = this.availability(state, now - 30 * DAY, now);
       up += stats.up;
       total += stats.total;
+    }
+    const fleetTraffic = { rxRate: 0, txRate: 0, todayRx: 0, todayTx: 0, monthRx: 0, monthTx: 0, active: 0 };
+    for (const target of targets) {
+      const tr = target.traffic;
+      if (!tr) continue;
+      fleetTraffic.active += 1;
+      if (target.status !== 'offline') {
+        fleetTraffic.rxRate += tr.rxRate || 0;
+        fleetTraffic.txRate += tr.txRate || 0;
+      }
+      fleetTraffic.todayRx += tr.todayRx || 0;
+      fleetTraffic.todayTx += tr.todayTx || 0;
+      fleetTraffic.monthRx += tr.monthRx || 0;
+      fleetTraffic.monthTx += tr.monthTx || 0;
     }
     const openIncidents = this.incidents.filter((incident) => !incident.endedAt);
     const overall = counts.offline > 0 ? 'critical' : (counts.warning > 0 ? 'degraded' : (counts.pending === counts.total ? 'pending' : 'operational'));
@@ -811,6 +918,7 @@ export class Store {
         checks30d: total,
         openIncidents: openIncidents.length,
         lastUpdated: states.reduce((latest, state) => Math.max(latest, state.lastCheck || 0), 0) || null,
+        traffic: fleetTraffic.active ? fleetTraffic : null,
       },
       incidents: openIncidents.slice(0, 6),
       targets,
@@ -919,6 +1027,7 @@ export class Store {
         lastSeen: state.agent.at,
       } : null,
       metrics: state.metrics,
+      traffic: this.trafficSummary(state, now, { includeHourly: true }),
       services: state.services,
       isp: this.ispSummary(state),
       ispHistory: state.ispHistory.slice(-ISP_HISTORY_SIZE),
