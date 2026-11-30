@@ -565,14 +565,44 @@ export class Store {
     this.pruneBuckets();
   }
 
+  expiresInDays(expiresAt, now = Date.now()) {
+    if (!expiresAt || typeof expiresAt !== 'string') return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expiresAt.trim());
+    if (!m) return null;
+    const exp = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999);
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    return Math.floor((exp.getTime() - today.getTime()) / DAY);
+  }
+
   trafficSummary(state, now = Date.now(), { includeHourly = false } = {}) {
     const net = state.metrics?.net;
     const hasAgent = state.target.type === 'agent' || Boolean(net);
     if (!hasAgent) return null;
+
+    const resetDay = state.target.trafficResetDay || net?.resetDay || 1;
+    const resetTime = state.target.trafficResetTime || '00:00';
+    const [rHour, rMin] = resetTime.split(':').map((v) => Number(v) || 0);
+    const dNow = new Date(now);
+    const makeReset = (year, month, day) => {
+      const last = new Date(year, month + 1, 0).getDate();
+      return new Date(year, month, Math.min(day, last), rHour, rMin, 0, 0).getTime();
+    };
+    let cycleStartAt = makeReset(dNow.getFullYear(), dNow.getMonth(), resetDay);
+    if (cycleStartAt > now) {
+      cycleStartAt = makeReset(dNow.getFullYear(), dNow.getMonth() - 1, resetDay);
+    }
+    let nextResetAt = (!state.target.trafficResetDay && resetTime === '00:00' && net?.nextResetAt && net.nextResetAt > now)
+      ? net.nextResetAt
+      : makeReset(new Date(cycleStartAt).getFullYear(), new Date(cycleStartAt).getMonth() + 1, resetDay);
+    if (nextResetAt <= now) {
+      nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth() + 1, resetDay);
+    }
+
     const dayStart = new Date(now);
     dayStart.setHours(0, 0, 0, 0);
     const todayStartHour = Math.floor(dayStart.getTime() / HOUR);
-    const monthStartHour = Math.floor((now - 30 * DAY) / HOUR);
+    const cycleStartHour = Math.floor(cycleStartAt / HOUR);
     const currentHour = Math.floor(now / HOUR);
 
     let todayRx = 0;
@@ -581,7 +611,7 @@ export class Store {
     let monthTx = 0;
 
     for (const [hour, bucket] of state.buckets) {
-      if (hour < monthStartHour || hour > currentHour) continue;
+      if (hour < cycleStartHour || hour > currentHour) continue;
       const rx = bucket.rxDelta || 0;
       const tx = bucket.txDelta || 0;
       monthRx += rx;
@@ -598,22 +628,24 @@ export class Store {
     const finalMonthRx = useVnstat && net?.monthRx != null ? net.monthRx : Math.max(monthRx, net?.monthRx || 0);
     const finalMonthTx = useVnstat && net?.monthTx != null ? net.monthTx : Math.max(monthTx, net?.monthTx || 0);
 
-    const resetDay = state.target.trafficResetDay || net?.resetDay || 1;
-    const dNow = new Date(now);
-    const makeReset = (year, month, day) => {
-      const last = new Date(year, month + 1, 0).getDate();
-      return new Date(year, month, Math.min(day, last), 0, 0, 0, 0).getTime();
-    };
-    let nextResetAt = (!state.target.trafficResetDay && net?.nextResetAt && net.nextResetAt > now)
-      ? net.nextResetAt
-      : makeReset(dNow.getFullYear(), dNow.getMonth(), resetDay);
-    if (nextResetAt <= now) {
-      nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth() + 1, resetDay);
-    }
+    const mode = ['both', 'up', 'down', 'max'].includes(state.target.trafficMode) ? state.target.trafficMode : 'both';
+    const rawRx = finalMonthRx > 0 ? finalMonthRx : (Number.isFinite(net?.rxBytes) ? net.rxBytes : 0);
+    const rawTx = finalMonthTx > 0 ? finalMonthTx : (Number.isFinite(net?.txBytes) ? net.txBytes : 0);
+    const monthUsed = mode === 'up'
+      ? rawTx
+      : (mode === 'down' ? rawRx : (mode === 'max' ? Math.max(rawRx, rawTx) : (rawRx + rawTx)));
+    const limitGB = state.target.trafficLimitGB || null;
+    const limitBytes = limitGB ? Math.round(limitGB * 1024 * 1024 * 1024) : null;
+    const percent = limitBytes ? round(Math.min(100, (monthUsed / limitBytes) * 100), 1) : null;
 
     const result = {
       iface: net?.iface || '',
       source: net?.source || '',
+      mode,
+      limitGB,
+      limitBytes,
+      percent,
+      monthUsed: Math.round(monthUsed),
       rxRate: Number.isFinite(net?.rxRate) ? Math.round(net.rxRate) : null,
       txRate: Number.isFinite(net?.txRate) ? Math.round(net.txRate) : null,
       bootRx: Number.isFinite(net?.rxBytes) ? Math.round(net.rxBytes) : null,
@@ -624,6 +656,8 @@ export class Store {
       monthTx: Math.round(finalMonthTx),
       reset: {
         day: resetDay,
+        time: resetTime,
+        cycleStartAt,
         nextAt: nextResetAt,
         remainingMs: Math.max(0, nextResetAt - now),
       },
@@ -896,6 +930,8 @@ export class Store {
       services: state.services,
       isp: this.ispSummary(state),
       traffic: this.trafficSummary(state, now),
+      expiresAt: target.expiresAt || null,
+      expiresIn: this.expiresInDays(target.expiresAt, now),
       intervalSeconds: target.intervalSeconds,
       hidden: target.hidden,
       updateRequested: state.updateRequested === true,

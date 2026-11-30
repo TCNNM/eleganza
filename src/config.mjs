@@ -103,9 +103,19 @@ function normalizeTarget(raw, index, site, thresholds, demo) {
     hidden: raw.hidden === true,
     note: raw.note ? String(raw.note) : '',
     thresholds: { ...thresholds, ...(raw.thresholds || {}) },
+    expiresAt: (typeof raw.expiresAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.expiresAt.trim()))
+      ? raw.expiresAt.trim()
+      : null,
+    trafficMode: ['both', 'up', 'down', 'max'].includes(raw.trafficMode) ? raw.trafficMode : 'both',
+    trafficLimitGB: (raw.trafficLimitGB != null && Number.isFinite(Number(raw.trafficLimitGB)) && Number(raw.trafficLimitGB) > 0)
+      ? Math.round(Number(raw.trafficLimitGB) * 100) / 100
+      : null,
     trafficResetDay: (raw.trafficResetDay != null && Number.isInteger(Number(raw.trafficResetDay)) && Number(raw.trafficResetDay) >= 1 && Number(raw.trafficResetDay) <= 31)
       ? Number(raw.trafficResetDay)
       : null,
+    trafficResetTime: (typeof raw.trafficResetTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.trafficResetTime.trim()))
+      ? raw.trafficResetTime.trim()
+      : '00:00',
   };
 
   if (type === 'agent' && !target.agentKey && !demo) {

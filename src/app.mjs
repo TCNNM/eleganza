@@ -350,7 +350,11 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     if (!body) return;
     const hasName = body.name !== undefined;
     const hasResetDay = body.trafficResetDay !== undefined;
-    if (!hasName && !hasResetDay) {
+    const hasResetTime = body.trafficResetTime !== undefined;
+    const hasMode = body.trafficMode !== undefined;
+    const hasLimit = body.trafficLimitGB !== undefined;
+    const hasExpires = body.expiresAt !== undefined;
+    if (!hasName && !hasResetDay && !hasResetTime && !hasMode && !hasLimit && !hasExpires) {
       return sendJson(req, res, 400, { error: '缺少可更新的字段' });
     }
     let name;
@@ -375,6 +379,45 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
         trafficResetDay = d;
       }
     }
+    let trafficResetTime;
+    if (hasResetTime) {
+      const t = String(body.trafficResetTime || '').trim();
+      if (!t) trafficResetTime = '00:00';
+      else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) {
+        return sendJson(req, res, 400, { error: '重置时间格式必须为 HH:MM（例如 00:00）' });
+      } else {
+        trafficResetTime = t;
+      }
+    }
+    let trafficMode;
+    if (hasMode) {
+      if (!['both', 'up', 'down', 'max'].includes(body.trafficMode)) {
+        return sendJson(req, res, 400, { error: '计费方向仅支持 both / up / down / max' });
+      }
+      trafficMode = body.trafficMode;
+    }
+    let trafficLimitGB;
+    if (hasLimit) {
+      if (body.trafficLimitGB === null || body.trafficLimitGB === '' || Number(body.trafficLimitGB) === 0) {
+        trafficLimitGB = null;
+      } else {
+        const g = Number(body.trafficLimitGB);
+        if (!Number.isFinite(g) || g < 0) {
+          return sendJson(req, res, 400, { error: '月流量配额必须为非负数字' });
+        }
+        trafficLimitGB = Math.round(g * 100) / 100;
+      }
+    }
+    let expiresAt;
+    if (hasExpires) {
+      const e = String(body.expiresAt || '').trim();
+      if (!e) expiresAt = null;
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) {
+        return sendJson(req, res, 400, { error: '到期日期格式必须为 YYYY-MM-DD' });
+      } else {
+        expiresAt = e;
+      }
+    }
 
     try {
       const raw = JSON.parse(await readFile(config.file, 'utf8'));
@@ -385,6 +428,22 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
         if (trafficResetDay) rawTarget.trafficResetDay = trafficResetDay;
         else delete rawTarget.trafficResetDay;
       }
+      if (hasResetTime) {
+        if (trafficResetTime && trafficResetTime !== '00:00') rawTarget.trafficResetTime = trafficResetTime;
+        else delete rawTarget.trafficResetTime;
+      }
+      if (hasMode) {
+        if (trafficMode !== 'both') rawTarget.trafficMode = trafficMode;
+        else delete rawTarget.trafficMode;
+      }
+      if (hasLimit) {
+        if (trafficLimitGB) rawTarget.trafficLimitGB = trafficLimitGB;
+        else delete rawTarget.trafficLimitGB;
+      }
+      if (hasExpires) {
+        if (expiresAt) rawTarget.expiresAt = expiresAt;
+        else delete rawTarget.expiresAt;
+      }
       await writeFile(config.file, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
     } catch (error) {
       log.warn?.(`[Eleganza] 更新服务器配置失败: ${error.message}`);
@@ -393,10 +452,22 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
 
     if (hasName) state.target.name = name;
     if (hasResetDay) state.target.trafficResetDay = trafficResetDay;
+    if (hasResetTime) state.target.trafficResetTime = trafficResetTime;
+    if (hasMode) state.target.trafficMode = trafficMode;
+    if (hasLimit) state.target.trafficLimitGB = trafficLimitGB;
+    if (hasExpires) state.target.expiresAt = expiresAt;
     log.info?.(`[Eleganza] 服务器 ${match[1]} 配置已更新`);
     return sendJson(req, res, 200, {
       ok: true,
-      target: { id: match[1], name: state.target.name, trafficResetDay: state.target.trafficResetDay || null },
+      target: {
+        id: match[1],
+        name: state.target.name,
+        expiresAt: state.target.expiresAt || null,
+        trafficMode: state.target.trafficMode || 'both',
+        trafficLimitGB: state.target.trafficLimitGB || null,
+        trafficResetDay: state.target.trafficResetDay || null,
+        trafficResetTime: state.target.trafficResetTime || '00:00',
+      },
     });
   }
 
