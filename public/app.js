@@ -587,32 +587,29 @@ function trafficStrip(target) {
   if (!tr) return '';
   const down = tr.rxRate != null ? formatRate(tr.rxRate) : '—';
   const up = tr.txRate != null ? formatRate(tr.txRate) : '—';
+  const nicRx = tr.bootRx != null ? formatBytes(tr.bootRx) : '0 B';
+  const nicTx = tr.bootTx != null ? formatBytes(tr.bootTx) : '0 B';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
-  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
-  const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
   const nicTag = tr.iface ? `[${tr.iface}] ` : '';
-  const totalTip = `${nicTag}今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · 30天 ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)} · 网卡累计 ↓${formatBytes(tr.bootRx)} / ↑${formatBytes(tr.bootTx)}`;
-  const volHtml = todayTotal > 0
-    ? `<span>今日 <b>${formatBytes(todayTotal)}</b></span><span>30天 <b>${formatBytes(monthTotal)}</b></span>`
-    : (bootTotal > 0
-      ? `<span>网卡累计 <b>${formatBytes(bootTotal)}</b></span>`
-      : `<span>今日 <b>0 B</b></span><span>30天 <b>0 B</b></span>`);
+  const totalTip = `${nicTag}网卡总流量 ↓${nicRx} / ↑${nicTx}${todayTotal > 0 ? ` · 今日 ${formatBytes(todayTotal)}` : ''}`;
   return `
     <div class="traffic-strip" title="${escapeHtml(totalTip)}">
       <div class="traffic-speed">
         <span class="tr-rx"><i>↓</i><b>${down}</b></span>
         <span class="tr-tx"><i>↑</i><b>${up}</b></span>
       </div>
-      <div class="traffic-vol">${volHtml}</div>
+      <div class="traffic-vol">
+        <span>↓ <b>${nicRx}</b></span>
+        <span>↑ <b>${nicTx}</b></span>
+      </div>
     </div>`;
 }
 
 function trafficDrawerSection(detail) {
   const tr = detail.traffic;
   if (!tr) return '';
-  const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
-  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
-  const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
+  const nicRx = tr.bootRx != null ? formatBytes(tr.bootRx) : '0 B';
+  const nicTx = tr.bootTx != null ? formatBytes(tr.bootTx) : '0 B';
   const hourly = Array.isArray(tr.hourly) ? tr.hourly : [];
   const maxRate = Math.max(
     1024,
@@ -635,12 +632,12 @@ function trafficDrawerSection(detail) {
   const rxPath = toPath('rxRate');
   const txPath = toPath('txRate');
   const peakText = `峰值 ${formatRate(maxRate)}`;
-  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)} · 实时速率与累计` : '网卡实时速率 · 今日与 30 天累计';
+  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)} · 内核实时统计` : '服务器网卡实时统计';
 
   return `
     <section class="drawer-section traffic-section">
       <div class="section-row">
-        <h3>流量监测</h3>
+        <h3>网卡流量监测</h3>
         <span class="hint">${nicHint}</span>
       </div>
       <div class="traffic-tiles">
@@ -655,14 +652,14 @@ function trafficDrawerSection(detail) {
           <small>${tr.txRate != null ? formatMbps(tr.txRate) : '等待上报'}</small>
         </div>
         <div class="traffic-tile">
-          <span>今日流量</span>
-          <strong>${todayTotal > 0 ? formatBytes(todayTotal) : '0 B'}</strong>
-          <small>↓ ${formatBytes(tr.todayRx)} · ↑ ${formatBytes(tr.todayTx)}</small>
+          <span>网卡总下载 ↓</span>
+          <strong>${nicRx}</strong>
+          <small>今日 +${tr.todayRx > 0 ? formatBytes(tr.todayRx) : '0 B'}</small>
         </div>
         <div class="traffic-tile">
-          <span>${monthTotal > 0 ? '30 天流量' : '网卡开机累计'}</span>
-          <strong>${monthTotal > 0 ? formatBytes(monthTotal) : (bootTotal > 0 ? formatBytes(bootTotal) : '0 B')}</strong>
-          <small>${monthTotal > 0 ? `↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}` : `↓ ${formatBytes(tr.bootRx)} · ↑ ${formatBytes(tr.bootTx)}`}</small>
+          <span>网卡总上传 ↑</span>
+          <strong>${nicTx}</strong>
+          <small>今日 +${tr.todayTx > 0 ? formatBytes(tr.todayTx) : '0 B'}</small>
         </div>
       </div>
       ${hourly.length ? `
