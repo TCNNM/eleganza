@@ -19,10 +19,11 @@
 #                            keys: ct (电信) cu (联通) cm (移动); "off" to disable
 #   ELEGANZA_ISP_SAMPLES     TCP connects per target per report, default 3
 #   ELEGANZA_UPDATE_URL      agent script URL used by panel-triggered updates
+#   ELEGANZA_NET_IFACE       network interface to monitor (auto-detected if empty)
 
 set -uo pipefail
 
-VERSION="1.3.2"
+VERSION="1.3.3"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -276,10 +277,62 @@ collect_isp() {
   printf '%s' "$output"
 }
 
+read_nic_bytes() {
+  local iface="$1" rx_file tx_file rx=0 tx=0
+  if [ -n "$iface" ] && [ -r "/sys/class/net/$iface/statistics/rx_bytes" ]; then
+    rx_file="/sys/class/net/$iface/statistics/rx_bytes"
+    tx_file="/sys/class/net/$iface/statistics/tx_bytes"
+    read -r rx < "$rx_file" 2>/dev/null || rx=0
+    read -r tx < "$tx_file" 2>/dev/null || tx=0
+    case "$rx" in ''|*[!0-9]*) rx=0 ;; esac
+    case "$tx" in ''|*[!0-9]*) tx=0 ;; esac
+    printf '%s %s' "$rx" "$tx"
+    return
+  fi
+  awk 'NR>2 { gsub(/:/, " "); if ($1 != "lo" && $1 != "") { rx += $2; tx += $10 } } END { printf "%.0f %.0f", rx+0, tx+0 }' /proc/net/dev 2>/dev/null || printf '0 0'
+}
+
+detect_nic() {
+  local wanted="${ELEGANZA_NET_IFACE:-}" def="" d name rx tx sum best="" best_bytes=-1
+  if [ -n "$wanted" ] && [ -r "/sys/class/net/$wanted/statistics/rx_bytes" ]; then
+    printf '%s' "$wanted"
+    return
+  fi
+  if command -v ip >/dev/null 2>&1; then
+    def="$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')"
+  fi
+  if [ -z "$def" ] && [ -r /proc/net/route ]; then
+    def="$(awk '$2=="00000000" {print $1; exit}' /proc/net/route 2>/dev/null)"
+  fi
+  if [ -n "$def" ] && [ -r "/sys/class/net/$def/statistics/rx_bytes" ]; then
+    printf '%s' "$def"
+    return
+  fi
+  for d in /sys/class/net/*; do
+    [ -d "$d/statistics" ] || continue
+    name="${d##*/}"
+    case "$name" in lo|docker*|veth*|br-*|virbr*|sit*|tun*|tap*|dummy*) continue ;; esac
+    set -- $(read_nic_bytes "$name")
+    rx="${1:-0}"; tx="${2:-0}"
+    sum=$((rx + tx))
+    if [ "$sum" -gt "$best_bytes" ]; then
+      best="$name"
+      best_bytes="$sum"
+    fi
+  done
+  printf '%s' "$best"
+}
+
 build_payload() {
   local host platform kernel uptime load cores cpu_model cpu_usage
-  local load1 load5 load15 mem_total_kb mem_avail_kb mem_used disks services rx tx net_line
+  local load1 load5 load15 mem_total_kb mem_avail_kb mem_used disks services
+  local nic rx1 tx1 rx2 tx2 t1 t2 dt rx_rate tx_rate
   local public_ip location_json payload isp
+
+  nic="$(detect_nic)"
+  t1="$(date +%s 2>/dev/null || echo 0)"
+  set -- $(read_nic_bytes "$nic")
+  rx1="${1:-0}"; tx1="${2:-0}"
 
   host="${ELEGANZA_NODE_NAME:-$(hostname 2>/dev/null || echo unknown)}"
   kernel="$(uname -r 2>/dev/null || echo unknown)"
@@ -320,12 +373,21 @@ build_payload() {
   public_ip="$PUBLIC_IP"
   location_json="{\"city\":\"$(json_escape "$GEO_CITY")\",\"region\":\"$(json_escape "$GEO_REGION")\",\"country\":\"$(json_escape "$GEO_COUNTRY")\",\"lat\":${GEO_LAT:-null},\"lon\":${GEO_LON:-null}}"
 
-  net_line="$(awk -F'[: ]+' 'NR>2 && $1!="lo" {rx+=$2; tx+=$10} END{printf "%d %d", rx+0, tx+0}' /proc/net/dev 2>/dev/null || echo "0 0")"
-  set -- $net_line
-  rx="${1:-0}"; tx="${2:-0}"
+  t2="$(date +%s 2>/dev/null || echo "$t1")"
+  dt=$((t2 - t1))
+  if [ "$dt" -lt 1 ]; then
+    sleep 1
+    dt=1
+  fi
+  set -- $(read_nic_bytes "$nic")
+  rx2="${1:-0}"; tx2="${2:-0}"
+  rx_rate=0
+  tx_rate=0
+  if [ "$rx2" -ge "$rx1" ]; then rx_rate=$(( (rx2 - rx1) / dt )); fi
+  if [ "$tx2" -ge "$tx1" ]; then tx_rate=$(( (tx2 - tx1) / dt )); fi
 
   payload="$(cat <<EOF
-{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"rxBytes":$rx,"txBytes":$tx},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
+{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
 EOF
 )"
   printf '%s' "$payload"

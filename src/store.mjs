@@ -56,7 +56,7 @@ const ISP_HISTORY_SIZE = 90;
 
 // Agent version that this panel can update agents to. Keep in sync with
 // agent/eleganza-agent.sh.
-export const LATEST_AGENT_VERSION = '1.3.2';
+export const LATEST_AGENT_VERSION = '1.3.3';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
@@ -359,6 +359,13 @@ export class Store {
       rxRate = rxDelta / seconds;
       txRate = txDelta / seconds;
     }
+    if (net.rxRate != null && Number.isFinite(Number(net.rxRate)) && Number(net.rxRate) >= 0) {
+      rxRate = Number(net.rxRate);
+    }
+    if (net.txRate != null && Number.isFinite(Number(net.txRate)) && Number(net.txRate) >= 0) {
+      txRate = Number(net.txRate);
+    }
+    const netIface = String(net.iface || previous?.netIface || '').slice(0, 32);
 
     const clampPercent = (value) => (Number.isFinite(value) ? round(Math.min(100, Math.max(0, value)), 1) : null);
     const cpu = clampPercent(Number(report.cpu?.usage));
@@ -415,7 +422,7 @@ export class Store {
       disks,
       load: agent.load,
       uptimeSeconds: agent.uptimeSeconds,
-      net: { rxRate, txRate, rxBytes: agent.rxBytes, txBytes: agent.txBytes },
+      net: { iface: netIface, rxRate, txRate, rxBytes: agent.rxBytes, txBytes: agent.txBytes },
     };
     state.metrics = metrics;
     state.services = Array.isArray(report.services)
@@ -578,6 +585,7 @@ export class Store {
     }
 
     const result = {
+      iface: net?.iface || '',
       rxRate: Number.isFinite(net?.rxRate) ? Math.round(net.rxRate) : null,
       txRate: Number.isFinite(net?.txRate) ? Math.round(net.txRate) : null,
       bootRx: Number.isFinite(net?.rxBytes) ? Math.round(net.rxBytes) : null,
