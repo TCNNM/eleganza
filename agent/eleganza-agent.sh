@@ -22,7 +22,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.1"
+VERSION="1.3.2"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
