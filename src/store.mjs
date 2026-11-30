@@ -701,8 +701,6 @@ export class Store {
   warningReasons(state, now = Date.now()) {
     const reasons = [];
     const t = state.target.thresholds || this.config.thresholds;
-    const last = [...state.samples].reverse().find((sample) => sample.ok && sample.latencyMs != null);
-    if (state.status === 'online' && last && last.latencyMs > t.latencyWarnMs) reasons.push('latency');
     if (state.status === 'online' && state.metrics) {
       if (state.metrics.cpu != null && state.metrics.cpu >= t.cpuWarnPercent) reasons.push('cpu');
       if (state.metrics.mem != null && state.metrics.mem >= t.memWarnPercent) reasons.push('mem');
