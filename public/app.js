@@ -430,31 +430,24 @@ function renderKpis(overview) {
     : (summary.warning ? `${summary.warning} 台服务器需要注意` : '全部服务器运行正常');
   const onlineRatio = summary.total ? (summary.online / summary.total) * 100 : 0;
   els.kpiOnlineBar.style.width = `${Math.min(100, onlineRatio)}%`;
-  els.kpiLatency.textContent = summary.avgLatency == null ? '—' : formatLatency(summary.avgLatency);
-  els.kpiLatencyFoot.textContent = summary.checks30d
-    ? `基于 ${formatNumber(summary.checks30d)} 次探测`
-    : '等待探测数据';
+  if (els.kpiLatency) {
+    const tr = summary.traffic;
+    const totalRate = tr ? ((tr.rxRate || 0) + (tr.txRate || 0)) : null;
+    els.kpiLatency.textContent = totalRate != null ? formatRate(totalRate) : '—';
+  }
+  if (els.kpiLatencyFoot) {
+    const tr = summary.traffic;
+    els.kpiLatencyFoot.textContent = tr
+      ? `↓ ${formatRate(tr.rxRate || 0)} · ↑ ${formatRate(tr.txRate || 0)}`
+      : '等待网卡流量上报';
+  }
 
   const dots = targets.map((target) => `<i class="${target.status}" title="${escapeHtml(target.name)}"></i>`).join('');
   els.kpiDots.innerHTML = dots;
 
-  const latencies = targets.map((target) => target.latencyMs).filter((value) => Number.isFinite(value));
-  const maxLatency = Math.max(...latencies, 1);
-  const bars = [...latencies].sort((a, b) => a - b).slice(-16);
-  els.kpiLatencyBars.innerHTML = bars
-    .map((value) => `<i style="height:${Math.max(18, (value / maxLatency) * 100)}%"></i>`)
-    .join('');
-
+  if (els.kpiLatencyBars) els.kpiLatencyBars.hidden = true;
   const ispKpi = document.getElementById('kpi-isp');
-  if (ispKpi) {
-    const averages = ispAverages(targets);
-    const hasIsp = averages.some((item) => item.ms != null);
-    ispKpi.hidden = !hasIsp;
-    els.kpiLatencyBars.hidden = hasIsp;
-    ispKpi.innerHTML = averages.map((item) => `<span class="${ispLevel(item.ms, item.ms == null ? 100 : 0)}" data-isp="${item.key}">
-      <i></i>${item.name}<b>${item.ms == null ? '—' : formatLatency(item.ms)}</b>
-    </span>`).join('');
-  }
+  if (ispKpi) ispKpi.hidden = true;
 
   els.kpiAvailability.textContent = formatPercent(summary.availability30d);
   els.kpiAvailabilityFoot.textContent = summary.checks30d
@@ -552,11 +545,7 @@ function nodeCard(target) {
       ${statusPill(status)}
       ${target.updateRequested ? '<span class="agent-update-pill">待更新</span>' : ''}
     </header>
-    <div class="node-stats">
-      <div class="stat">
-        <span>延迟</span>
-        <strong class="${latency == null ? 'is-muted' : (status === 'offline' ? 'is-offline' : '')}">${latency == null ? '—' : `${formatLatency(latency)}<em>ms</em>`}</strong>
-      </div>
+    <div class="node-stats node-stats-2">
       <div class="stat">
         <span>30 天可用率</span>
         <strong class="${availability == null ? 'is-muted' : ''}">${availability == null ? '—' : `${formatPercent(availability)}<em>%</em>`}</strong>
@@ -566,8 +555,6 @@ function nodeCard(target) {
         <strong class="${third.className}">${third.html}</strong>
       </div>
     </div>
-    ${ispRow(target.isp, target)}
-    <div class="spark"></div>
     <div class="daily">
       <div class="daily-meta"><span>最近 30 天</span><b>${availability == null ? '—' : `${formatPercent(availability)}%`}</b></div>
       <div class="daily-bars">${daily}</div>
@@ -1087,29 +1074,11 @@ function renderDrawer(detail, preserveScroll = true) {
     <div class="drawer-body">
       <div class="drawer-summary">
         <div><span>区间可用率</span><strong>${summary.availability == null ? '—' : `${formatPercent(summary.availability)}<em>%</em>`}</strong></div>
-        <div><span>平均延迟</span><strong>${summary.avgLatency == null ? '—' : `${formatLatency(summary.avgLatency)}<em>ms</em>`}</strong></div>
         <div><span>检查次数</span><strong>${formatNumber(summary.checks)}</strong></div>
       </div>
 
-      <section class="drawer-section">
-        <div class="section-row">
-          <h3>延迟趋势</h3>
-          <div class="range-tabs">${tabs}</div>
-        </div>
-        <div class="chart-wrap">
-          <canvas id="latency-chart"></canvas>
-          <div class="chart-tooltip" id="latency-tooltip"></div>
-        </div>
-        <div class="chart-legend">
-          <span><i style="background:#34e6c6"></i>响应延迟</span>
-          <span>最低 ${summary.minLatency == null ? '—' : `${formatLatency(summary.minLatency)} ms`}</span>
-          <span>最高 ${summary.maxLatency == null ? '—' : `${formatLatency(summary.maxLatency)} ms`}</span>
-        </div>
-      </section>
-
       ${target.type === 'agent' ? trafficDrawerSection(detail) : ''}
       ${target.type === 'agent' ? metricsSection : tlsSection}
-      ${ispDrawerSection(detail)}
       ${servicesSection}
       ${incidentsSection}
 
