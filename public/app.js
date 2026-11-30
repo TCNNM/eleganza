@@ -728,10 +728,9 @@ const ISP_ORDER = [
 
 function ispLevel(ms, loss) {
   if (ms == null || loss >= 100) return 'is-lost';
-  if (loss >= 30) return 'is-bad';
-  if (ms < 80) return 'is-good';
-  if (ms < 180) return 'is-fair';
-  return 'is-bad';
+  if (loss >= 30 || ms > 240) return 'is-bad';
+  if (ms <= 150) return 'is-good';
+  return 'is-fair';
 }
 
 function ispMiniBars(history = []) {
@@ -758,7 +757,13 @@ function ispRow(isp, target) {
     }
     const level = ispLevel(item.ms, item.loss);
     const value = item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`;
-    const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`} · 连接失败 ${item.loss ?? 0}%`;
+    const regParts = item.regions
+      ? [['bj', '京'], ['sh', '沪'], ['gd', '粤']]
+        .filter(([r]) => r in item.regions)
+        .map(([r, label]) => `${label} ${item.regions[r] == null ? '超时' : `${formatLatency(item.regions[r])}ms`}`)
+        .join(' / ')
+      : '';
+    const title = `${name} · 当前 ${item.ms == null ? '超时' : `${item.ms} ms`} · 均值 ${item.avg == null ? '—' : `${item.avg} ms`}${item.jitter != null ? ` · 抖动 ${item.jitter} ms` : ''} · 丢包 ${item.loss ?? 0}%${regParts ? ` · ${regParts}` : ''}`;
     return `<div class="isp-cell ${level}" data-isp="${key}" title="${escapeHtml(title)}">
       <span class="isp-name"><i></i>${name}</span>
       <strong>${value}</strong>
@@ -809,18 +814,29 @@ function ispChartSvg(history = []) {
 function ispDrawerSection(detail) {
   const isp = detail.isp;
   if (!isp) return '';
+  const sampleItem = ISP_ORDER.map(([k]) => isp[k]).find(Boolean);
+  const methodLabel = sampleItem?.method === 'mtr-tcp-1400'
+    ? 'NodeQuality · TCP 1400B（北/上/广）'
+    : 'NodeQuality · 三网 TCP（北/上/广）';
   const tiles = ISP_ORDER.filter(([key]) => isp[key]).map(([key, name, code]) => {
     const item = isp[key];
     const level = ispLevel(item.ms, item.loss);
+    const regionsHtml = item.regions
+      ? `<div class="isp-regions">${[['bj', '京'], ['sh', '沪'], ['gd', '粤']]
+        .filter(([r]) => r in item.regions)
+        .map(([r, label]) => `<span>${label} <b>${item.regions[r] == null ? '超时' : `${Math.round(item.regions[r])}`}</b></span>`)
+        .join('')}</div>`
+      : '';
     return `<div class="isp-tile ${level}" data-isp="${key}">
       <div class="isp-tile-head"><span class="isp-badge">${code}</span><b>${name}</b></div>
       <strong>${item.ms == null ? '超时' : `${formatLatency(item.ms)}<em>ms</em>`}</strong>
-      <span class="isp-tile-meta">均值 ${item.avg == null ? '—' : `${formatLatency(item.avg)} ms`} · 连接失败 ${item.loss ?? 0}%</span>
+      <span class="isp-tile-meta">均值 ${item.avg == null ? '—' : `${formatLatency(item.avg)}ms`}${item.jitter != null ? ` · 抖动 ${formatLatency(item.jitter)}ms` : ''} · 丢包 ${item.loss ?? 0}%</span>
+      ${regionsHtml}
     </div>`;
   }).join('');
   return `
     <section class="drawer-section isp-section">
-      <div class="section-row"><h3>三网延迟</h3><span class="hint">电信 / 联通 / 移动 · TCP 连接耗时</span></div>
+      <div class="section-row"><h3>三网延迟</h3><span class="hint">${methodLabel}</span></div>
       <div class="isp-tiles">${tiles}</div>
       <div class="isp-chart">${ispChartSvg(detail.ispHistory)}</div>
       <div class="chart-legend isp-legend">
