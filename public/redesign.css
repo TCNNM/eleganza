@@ -2710,3 +2710,47 @@ html[data-style] body[data-page="overview"] .traffic-strip {
 .drawer-summary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+/* Traffic reset countdown tag next to traffic display */
+.traffic-reset-tag {
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+  color: var(--text-3);
+}
+
+.traffic-reset-tag b {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.traffic-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.traffic-reset-pill,
+.traffic-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgba(var(--accent-rgb), 0.32);
+  border-radius: 5px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.traffic-reset-btn {
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.traffic-reset-btn:hover {
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: var(--accent);
+}

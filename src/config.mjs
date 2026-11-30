@@ -103,6 +103,9 @@ function normalizeTarget(raw, index, site, thresholds, demo) {
     hidden: raw.hidden === true,
     note: raw.note ? String(raw.note) : '',
     thresholds: { ...thresholds, ...(raw.thresholds || {}) },
+    trafficResetDay: (raw.trafficResetDay != null && Number.isInteger(Number(raw.trafficResetDay)) && Number(raw.trafficResetDay) >= 1 && Number(raw.trafficResetDay) <= 31)
+      ? Number(raw.trafficResetDay)
+      : null,
   };
 
   if (type === 'agent' && !target.agentKey && !demo) {

@@ -592,6 +592,17 @@ export class Store {
     const finalMonthRx = useVnstat && net?.monthRx != null ? net.monthRx : Math.max(monthRx, net?.monthRx || 0);
     const finalMonthTx = useVnstat && net?.monthTx != null ? net.monthTx : Math.max(monthTx, net?.monthTx || 0);
 
+    const resetDay = state.target.trafficResetDay || 1;
+    const dNow = new Date(now);
+    const makeReset = (year, month, day) => {
+      const last = new Date(year, month + 1, 0).getDate();
+      return new Date(year, month, Math.min(day, last), 0, 0, 0, 0).getTime();
+    };
+    let nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth(), resetDay);
+    if (nextResetAt <= now) {
+      nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth() + 1, resetDay);
+    }
+
     const result = {
       iface: net?.iface || '',
       source: net?.source || '',
@@ -603,6 +614,11 @@ export class Store {
       todayTx: Math.round(finalTodayTx),
       monthRx: Math.round(finalMonthRx),
       monthTx: Math.round(finalMonthTx),
+      reset: {
+        day: resetDay,
+        nextAt: nextResetAt,
+        remainingMs: Math.max(0, nextResetAt - now),
+      },
     };
 
     if (includeHourly) {

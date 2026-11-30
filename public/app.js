@@ -569,6 +569,17 @@ function nodeCard(target) {
   </article>`;
 }
 
+function formatResetCountdown(remainingMs) {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return '即将重置';
+  const totalMinutes = Math.floor(remainingMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days >= 1) return `${days}天${hours}时`;
+  if (hours >= 1) return `${hours}时${minutes}分`;
+  return `${Math.max(1, minutes)}分`;
+}
+
 function trafficStrip(target) {
   const tr = target.traffic;
   if (!tr) return '';
@@ -578,7 +589,10 @@ function trafficStrip(target) {
   const nicTx = tr.bootTx != null ? formatBytes(tr.bootTx) : '0 B';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
   const nicTag = tr.iface ? `[${tr.iface}] ` : '';
-  const totalTip = `${nicTag}网卡总流量 ↓${nicRx} / ↑${nicTx}${todayTotal > 0 ? ` · 今日 ${formatBytes(todayTotal)}` : ''}`;
+  const reset = tr.reset;
+  const resetText = reset ? formatResetCountdown(reset.remainingMs) : '';
+  const resetTip = reset ? ` · 每月 ${reset.day} 日重置（剩余 ${resetText}）` : '';
+  const totalTip = `${nicTag}网卡总流量 ↓${nicRx} / ↑${nicTx}${todayTotal > 0 ? ` · 今日 ${formatBytes(todayTotal)}` : ''}${resetTip}`;
   return `
     <div class="traffic-strip" title="${escapeHtml(totalTip)}">
       <div class="traffic-speed">
@@ -588,6 +602,7 @@ function trafficStrip(target) {
       <div class="traffic-vol">
         <span>↓ <b>${nicRx}</b></span>
         <span>↑ <b>${nicTx}</b></span>
+        ${resetText ? `<span class="traffic-reset-tag" title="每月 ${reset.day} 日 00:00 重置">重置 <b>${resetText}</b></span>` : ''}
       </div>
     </div>`;
 }
@@ -597,6 +612,8 @@ function trafficDrawerSection(detail) {
   if (!tr) return '';
   const nicRx = tr.bootRx != null ? formatBytes(tr.bootRx) : '0 B';
   const nicTx = tr.bootTx != null ? formatBytes(tr.bootTx) : '0 B';
+  const reset = tr.reset;
+  const resetText = reset ? formatResetCountdown(reset.remainingMs) : '';
   const hourly = Array.isArray(tr.hourly) ? tr.hourly : [];
   const maxRate = Math.max(
     1024,
@@ -619,13 +636,21 @@ function trafficDrawerSection(detail) {
   const rxPath = toPath('rxRate');
   const txPath = toPath('txRate');
   const peakText = `峰值 ${formatRate(maxRate)}`;
-  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)} · 内核实时统计` : '服务器网卡实时统计';
+  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)}` : '服务器网卡';
+  const resetBadge = reset
+    ? (state.auth?.user?.role === 'admin'
+      ? `<button class="traffic-reset-btn" type="button" data-action="reset-day" title="点击修改每月流量重置日">距重置 ${resetText}（${reset.day}日）</button>`
+      : `<span class="traffic-reset-pill">距重置 ${resetText}（${reset.day}日）</span>`)
+    : '';
 
   return `
     <section class="drawer-section traffic-section">
       <div class="section-row">
         <h3>网卡流量监测</h3>
-        <span class="hint">${nicHint}</span>
+        <div class="traffic-head-meta">
+          <span class="hint">${nicHint}</span>
+          ${resetBadge}
+        </div>
       </div>
       <div class="traffic-tiles">
         <div class="traffic-tile is-rx">
@@ -1136,6 +1161,7 @@ function bindDrawer() {
   $('.drawer-close', els.drawerContent)?.addEventListener('click', closeDrawer);
   $('[data-action="rename"]', els.drawerContent)?.addEventListener('click', openRenameTargetDialog);
   $('[data-action="delete"]', els.drawerContent)?.addEventListener('click', openDeleteTargetDialog);
+  $('[data-action="reset-day"]', els.drawerContent)?.addEventListener('click', openResetDayDialog);
   $$('[data-range]', els.drawerContent).forEach((button) => {
     button.addEventListener('click', () => {
       if (state.range === button.dataset.range) return;
@@ -1143,6 +1169,48 @@ function bindDrawer() {
       $$('[data-range]', els.drawerContent).forEach((item) => item.classList.toggle('is-active', item === button));
       loadDetail(false);
     });
+  });
+}
+
+function openResetDayDialog() {
+  if (state.auth?.user?.role !== 'admin' || !state.detail) return;
+  const target = state.detail.target;
+  const currentDay = state.detail.traffic?.reset?.day || 1;
+  openDialog({
+    kicker: 'TRAFFIC RESET',
+    title: `设置流量重置日 · ${target.name}`,
+    subtitle: '设置该服务器每月的流量重置日期（1–31 日），面板将自动倒计时剩余时间。',
+    body: `
+      <form id="reset-day-form" class="modal-form" novalidate>
+        <div class="form-field">
+          <label for="reset-day-input">每月重置日（1–31）</label>
+          <input id="reset-day-input" name="trafficResetDay" type="number" min="1" max="31" step="1" value="${escapeHtml(String(currentDay))}" required />
+        </div>
+        <div class="dialog-actions">
+          <button class="button primary" type="submit">保存</button>
+        </div>
+      </form>`,
+  });
+  const form = $('#reset-day-form', els.dialogBody);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const day = Number(new FormData(form).get('trafficResetDay'));
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      dialogError(form, '每月重置日必须为 1–31 的整数');
+      return;
+    }
+    try {
+      await api(`/api/admin/targets/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ trafficResetDay: day }),
+      });
+      closeDialog();
+      toast(`已设为每月 ${day} 日重置`);
+      await refreshOverview();
+      if (state.selectedId === target.id) await loadDetail(false);
+    } catch (error) {
+      dialogError(form, error.message);
+    }
   });
 }
 
