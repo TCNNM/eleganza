@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { parseCookies, readJsonBody, safeEqual } from './util.mjs';
+import { normalizeTrafficPlan } from './config.mjs';
 import { LATEST_AGENT_VERSION } from './store.mjs';
 import { AccountError, SESSION_COOKIE } from './accounts.mjs';
 
@@ -348,28 +349,65 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
 
     const body = await readBody(req, res, 8 * 1024);
     if (!body) return;
-    if (typeof body.name !== 'string') {
-      return sendJson(req, res, 400, { error: '名称必须是字符串' });
+    const hasName = body.name !== undefined;
+    const hasPlan = body.trafficPlan !== undefined;
+    if (!hasName && !hasPlan) {
+      return sendJson(req, res, 400, { error: '缺少可更新的字段' });
     }
-    const name = body.name.trim();
-    if (!name || name.length > 60 || /[\r\n]/.test(name)) {
-      return sendJson(req, res, 400, { error: '名称长度必须为 1-60 个字符，且不能包含换行' });
+
+    let name;
+    if (hasName) {
+      if (typeof body.name !== 'string') {
+        return sendJson(req, res, 400, { error: '名称必须是字符串' });
+      }
+      name = body.name.trim();
+      if (!name || name.length > 60 || /[\r\n]/.test(name)) {
+        return sendJson(req, res, 400, { error: '名称长度必须为 1-60 个字符，且不能包含换行' });
+      }
+    }
+
+    let trafficPlan;
+    if (hasPlan) {
+      if (body.trafficPlan !== null && typeof body.trafficPlan !== 'object') {
+        return sendJson(req, res, 400, { error: '流量重置周期配置格式无效' });
+      }
+      if (body.trafficPlan?.resetDay != null && body.trafficPlan.resetDay !== '') {
+        const d = Number(body.trafficPlan.resetDay);
+        if (!Number.isInteger(d) || d < 1 || d > 31) {
+          return sendJson(req, res, 400, { error: '每月重置日必须为 1-31 的整数' });
+        }
+      }
+      if (body.trafficPlan?.limitGB != null && body.trafficPlan.limitGB !== '') {
+        const g = Number(body.trafficPlan.limitGB);
+        if (!Number.isFinite(g) || g < 0) {
+          return sendJson(req, res, 400, { error: '月流量配额必须为非负数字' });
+        }
+      }
+      trafficPlan = normalizeTrafficPlan(body.trafficPlan);
     }
 
     try {
       const raw = JSON.parse(await readFile(config.file, 'utf8'));
       const rawTarget = Array.isArray(raw.targets) ? raw.targets.find((target) => target.id === match[1]) : null;
       if (!rawTarget) return sendJson(req, res, 404, { error: '服务器不在配置文件中' });
-      rawTarget.name = name;
+      if (hasName) rawTarget.name = name;
+      if (hasPlan) {
+        if (trafficPlan) rawTarget.trafficPlan = trafficPlan;
+        else delete rawTarget.trafficPlan;
+      }
       await writeFile(config.file, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
     } catch (error) {
-      log.warn?.(`[Eleganza] 重命名服务器失败: ${error.message}`);
+      log.warn?.(`[Eleganza] 更新服务器配置失败: ${error.message}`);
       return sendJson(req, res, 500, { error: '无法写入配置文件' });
     }
 
-    state.target.name = name;
-    log.info?.(`[Eleganza] 服务器 ${match[1]} 已重命名为 ${name}`);
-    return sendJson(req, res, 200, { ok: true, target: { id: match[1], name } });
+    if (hasName) state.target.name = name;
+    if (hasPlan) state.target.trafficPlan = trafficPlan;
+    log.info?.(`[Eleganza] 服务器 ${match[1]} 配置已更新`);
+    return sendJson(req, res, 200, {
+      ok: true,
+      target: { id: match[1], name: state.target.name, trafficPlan: state.target.trafficPlan || null },
+    });
   }
 
   async function handleAdminUsers(req, res, user, pathname, method) {

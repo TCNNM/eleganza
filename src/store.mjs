@@ -548,20 +548,41 @@ export class Store {
     this.pruneBuckets();
   }
 
+  billingCycleWindow(resetDay, now = Date.now()) {
+    const d = new Date(now);
+    const makeDate = (year, month, day) => {
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      return new Date(year, month, Math.min(day, lastDay), 0, 0, 0, 0);
+    };
+    let start = makeDate(d.getFullYear(), d.getMonth(), resetDay);
+    if (start.getTime() > now) {
+      start = makeDate(d.getFullYear(), d.getMonth() - 1, resetDay);
+    }
+    const nextReset = makeDate(start.getFullYear(), start.getMonth() + 1, resetDay);
+    const daysLeft = Math.max(0, Math.ceil((nextReset.getTime() - now) / DAY));
+    return { start: start.getTime(), nextReset: nextReset.getTime(), daysLeft };
+  }
+
   trafficSummary(state, now = Date.now(), { includeHourly = false } = {}) {
     const net = state.metrics?.net;
     const hasAgent = state.target.type === 'agent' || Boolean(net);
     if (!hasAgent) return null;
+    const plan = state.target.trafficPlan || null;
+    const resetDay = plan?.resetDay ?? null;
+    const limitGB = plan?.limitGB ?? null;
+    const mode = plan?.mode || 'both';
+    const cycleWin = resetDay ? this.billingCycleWindow(resetDay, now) : null;
+
     const dayStart = new Date(now);
     dayStart.setHours(0, 0, 0, 0);
     const todayStartHour = Math.floor(dayStart.getTime() / HOUR);
-    const monthStartHour = Math.floor((now - 30 * DAY) / HOUR);
+    const cycleStartHour = Math.floor((cycleWin ? cycleWin.start : (now - 30 * DAY)) / HOUR);
     const currentHour = Math.floor(now / HOUR);
 
     let todayRx = 0;
     let todayTx = 0;
-    let monthRx = 0;
-    let monthTx = 0;
+    let cycleRx = 0;
+    let cycleTx = 0;
 
     const bucketBytes = (bucket) => {
       let rx = bucket.rxDelta || 0;
@@ -574,15 +595,21 @@ export class Store {
     };
 
     for (const [hour, bucket] of state.buckets) {
-      if (hour < monthStartHour || hour > currentHour) continue;
+      if (hour > currentHour) continue;
       const { rx, tx } = bucketBytes(bucket);
-      monthRx += rx;
-      monthTx += tx;
+      if (hour >= cycleStartHour) {
+        cycleRx += rx;
+        cycleTx += tx;
+      }
       if (hour >= todayStartHour) {
         todayRx += rx;
         todayTx += tx;
       }
     }
+
+    const cycleUsed = mode === 'tx' ? cycleTx : (mode === 'rx' ? cycleRx : (cycleRx + cycleTx));
+    const limitBytes = limitGB ? Math.round(limitGB * 1024 * 1024 * 1024) : null;
+    const percent = limitBytes ? round(Math.min(100, (cycleUsed / limitBytes) * 100), 1) : null;
 
     const result = {
       iface: net?.iface || '',
@@ -592,8 +619,21 @@ export class Store {
       bootTx: Number.isFinite(net?.txBytes) ? Math.round(net.txBytes) : null,
       todayRx: Math.round(todayRx),
       todayTx: Math.round(todayTx),
-      monthRx: Math.round(monthRx),
-      monthTx: Math.round(monthTx),
+      monthRx: Math.round(cycleRx),
+      monthTx: Math.round(cycleTx),
+      cycle: {
+        resetDay,
+        limitGB,
+        limitBytes,
+        mode,
+        start: cycleWin ? cycleWin.start : (now - 30 * DAY),
+        nextReset: cycleWin ? cycleWin.nextReset : null,
+        daysLeft: cycleWin ? cycleWin.daysLeft : null,
+        rx: Math.round(cycleRx),
+        tx: Math.round(cycleTx),
+        used: Math.round(cycleUsed),
+        percent,
+      },
     };
 
     if (includeHourly) {
