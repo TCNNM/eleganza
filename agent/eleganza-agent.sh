@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-VERSION="1.4.0"
+VERSION="1.3.4"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -76,7 +76,7 @@ case "$SELF_PATH" in
   *) SELF_PATH="$(cd "$(dirname "$SELF_PATH")" 2>/dev/null && pwd)/$(basename "$SELF_PATH")" ;;
 esac
 SELF_PATH="$(readlink -f "$SELF_PATH" 2>/dev/null || printf '%s' "$SELF_PATH")"
-ISP_TARGETS="${ELEGANZA_ISP:-ct=bj:bj-ct-v4.ip.zstaticcdn.com:80,sh:sh-ct-v4.ip.zstaticcdn.com:80,gd:gd-ct-v4.ip.zstaticcdn.com:80 cu=bj:bj-cu-v4.ip.zstaticcdn.com:80,sh:sh-cu-v4.ip.zstaticcdn.com:80,gd:gd-cu-v4.ip.zstaticcdn.com:80 cm=bj:bj-cm-v4.ip.zstaticcdn.com:80,sh:sh-cm-v4.ip.zstaticcdn.com:80,gd:gd-cm-v4.ip.zstaticcdn.com:80}"
+ISP_TARGETS="${ELEGANZA_ISP:-ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80}"
 ISP_SAMPLES="${ELEGANZA_ISP_SAMPLES:-3}"
 case "$ISP_SAMPLES" in ''|*[!0-9]*) ISP_SAMPLES=3 ;; esac
 [ "$ISP_SAMPLES" -lt 1 ] && ISP_SAMPLES=1
@@ -209,32 +209,9 @@ collect_services() {
   printf '%s' "$output"
 }
 
-# NodeQuality / NetQuality TCP delay probe:
-# Primary: mtr -4 --tcp -P <port> -c 1 -f 100 -C -G 1 -s 1400 <host> (TCP 1400B large-packet RTT)
-# Fallback: curl TCP connect minus DNS lookup, or bash /dev/tcp.
-nq_probe_method() {
-  if command -v mtr >/dev/null 2>&1; then
-    printf 'mtr-tcp-1400'
-  else
-    printf 'tcp'
-  fi
-}
-
+# Prints one TCP connect time in ms, or nothing on failure.
 tcp_connect_ms() {
-  local host="$1" port="$2" out val seconds connect lookup start end
-  if command -v mtr >/dev/null 2>&1; then
-    out="$(timeout 4 mtr -4 --tcp -P "$port" -c 1 -f 100 -C -G 1 -s 1400 "$host" 2>/dev/null || true)"
-    val="$(printf '%s' "$out" | tr -d '\r\n' | awk -F',' '{print $24}')"
-    case "$val" in
-      ''|0|0.0|0.00) ;;
-      *)
-        if awk -v v="$val" 'BEGIN { exit !(v + 0 > 0 && v + 0 < 10000) }'; then
-          awk -v v="$val" 'BEGIN { printf "%.1f", v + 0 }'
-          return
-        fi
-        ;;
-    esac
-  fi
+  local host="$1" port="$2" seconds start end
   if command -v curl >/dev/null 2>&1; then
     seconds="$(curl -so /dev/null --connect-timeout 2 --max-time 3 \
       -w '%{time_connect} %{time_namelookup}' "http://${host}:${port}/" 2>/dev/null)"
@@ -256,108 +233,37 @@ tcp_connect_ms() {
   fi
 }
 
-# Measures one ISP across one or more comma-separated targets (e.g. bj:host:80,sh:host:80,gd:host:80)
-# Prints {"key":..,"ms":..,"loss":..,"jitter":..,"method":..,"regions":{...}}
+# Measures one ISP target: prints {"key":..,"ms":..,"loss":..}
 measure_isp() {
-  local key="$1" spec="$2" method
-  method="$(nq_probe_method)"
-  local tmp_isp
-  tmp_isp="$(mktemp -d 2>/dev/null || echo "/tmp/eleganza-isp-${key}.$$")"
-  mkdir -p "$tmp_isp"
-
-  local IFS_OLD="$IFS" item region addr host port idx=0
-  IFS=','
-  for item in $spec; do
-    idx=$((idx + 1))
-    region=""
-    addr="$item"
-    case "$item" in
-      bj:*|sh:*|gd:*)
-        region="${item%%:*}"
-        addr="${item#*:}"
-        ;;
-    esac
-    host="${addr%:*}"
-    port="${addr##*:}"
-    [ "$host" = "$addr" ] && port=80
-    case "$port" in ''|*[!0-9]*) port=80 ;; esac
-    (
-      local i value
-      for i in $(seq 1 "$ISP_SAMPLES"); do
-        value="$(tcp_connect_ms "$host" "$port")"
-        if [ -n "$value" ]; then
-          printf '%s %s\n' "${region:-node$idx}" "$value"
-        else
-          printf '%s LOST\n' "${region:-node$idx}"
-        fi
-      done
-    ) > "$tmp_isp/r_${idx}" &
+  local key="$1" host="$2" port="$3" i value sum=0 ok=0 best=""
+  for i in $(seq 1 "$ISP_SAMPLES"); do
+    value="$(tcp_connect_ms "$host" "$port")"
+    if [ -n "$value" ]; then
+      ok=$((ok + 1))
+      sum="$(awk -v a="$sum" -v b="$value" 'BEGIN { printf "%.1f", a + b }')"
+    fi
   done
-  IFS="$IFS_OLD"
-  wait
-
-  awk -v key="$key" -v method="$method" '
-    {
-      reg = $1; val = $2; total++
-      reg_tot[reg]++
-      if (val != "LOST" && val + 0 > 0) {
-        ok++; sum += val; vals[ok] = val + 0
-        reg_ok[reg]++; reg_sum[reg] += val + 0
-      }
-    }
-    END {
-      if (total == 0) {
-        printf "{\"key\":\"%s\",\"ms\":null,\"loss\":100,\"jitter\":null,\"method\":\"%s\"}", key, method
-        exit
-      }
-      loss = int(((total - ok) * 100 / total) + 0.5)
-      if (ok > 0) {
-        avg = sum / ok
-        ms_str = sprintf("%.1f", avg)
-        if (ok > 1) {
-          jdiff = 0
-          for (i = 2; i <= ok; i++) {
-            d = vals[i] - vals[i - 1]
-            if (d < 0) d = -d
-            jdiff += d
-          }
-          jit_str = sprintf("%.1f", jdiff / (ok - 1))
-        } else {
-          jit_str = "0.0"
-        }
-      } else {
-        ms_str = "null"
-        jit_str = "null"
-      }
-      reg_json = ""
-      sep = ""
-      for (r in reg_tot) {
-        if (r == "bj" || r == "sh" || r == "gd") {
-          rv = (reg_ok[r] > 0) ? sprintf("%.1f", reg_sum[r] / reg_ok[r]) : "null"
-          reg_json = reg_json sep sprintf("\"%s\":%s", r, rv)
-          sep = ","
-        }
-      }
-      if (reg_json != "") {
-        printf "{\"key\":\"%s\",\"ms\":%s,\"loss\":%d,\"jitter\":%s,\"method\":\"%s\",\"regions\":{%s}}", key, ms_str, loss, jit_str, method, reg_json
-      } else {
-        printf "{\"key\":\"%s\",\"ms\":%s,\"loss\":%d,\"jitter\":%s,\"method\":\"%s\"}", key, ms_str, loss, jit_str, method
-      }
-    }
-  ' "$tmp_isp"/r_* 2>/dev/null
-  rm -rf "$tmp_isp"
+  if [ "$ok" -gt 0 ]; then
+    best="$(awk -v s="$sum" -v n="$ok" 'BEGIN { printf "%.1f", s / n }')"
+  fi
+  printf '{"key":"%s","ms":%s,"loss":%s}' "$key" "${best:-null}" \
+    "$(awk -v ok="$ok" -v n="$ISP_SAMPLES" 'BEGIN { printf "%.0f", (n - ok) * 100 / n }')"
 }
 
 collect_isp() {
-  local entry key spec tmp output sep file
+  local entry key addr host port tmp output sep file
   case "$ISP_TARGETS" in ''|off|OFF|0|none) return ;; esac
   tmp="$(mktemp -d 2>/dev/null || echo "/tmp/eleganza-isp.$$")"
   mkdir -p "$tmp"
   for entry in $ISP_TARGETS; do
     key="${entry%%=*}"
-    spec="${entry#*=}"
+    addr="${entry#*=}"
     case "$key" in ct|cu|cm) ;; *) continue ;; esac
-    measure_isp "$key" "$spec" > "$tmp/$key" &
+    host="${addr%:*}"
+    port="${addr##*:}"
+    [ "$host" = "$addr" ] && port=80
+    case "$port" in ''|*[!0-9]*) port=80 ;; esac
+    measure_isp "$key" "$host" "$port" > "$tmp/$key" &
   done
   wait
   output=""
