@@ -574,19 +574,10 @@ export class Store {
     let monthRx = 0;
     let monthTx = 0;
 
-    const bucketBytes = (bucket) => {
-      let rx = bucket.rxDelta || 0;
-      let tx = bucket.txDelta || 0;
-      if (rx === 0 && tx === 0 && bucket.netN > 0) {
-        rx = Math.round((bucket.netInSum / bucket.netN) * 3600);
-        tx = Math.round((bucket.netOutSum / bucket.netN) * 3600);
-      }
-      return { rx, tx };
-    };
-
     for (const [hour, bucket] of state.buckets) {
       if (hour < monthStartHour || hour > currentHour) continue;
-      const { rx, tx } = bucketBytes(bucket);
+      const rx = bucket.rxDelta || 0;
+      const tx = bucket.txDelta || 0;
       monthRx += rx;
       monthTx += tx;
       if (hour >= todayStartHour) {
@@ -595,8 +586,11 @@ export class Store {
       }
     }
 
-    const useAgentToday = net?.source === 'vnstat' || ((net?.todayRx || 0) + (net?.todayTx || 0)) > (todayRx + todayTx);
-    const useAgentMonth = net?.source === 'vnstat' || ((net?.monthRx || 0) + (net?.monthTx || 0)) > (monthRx + monthTx);
+    const useVnstat = net?.source === 'vnstat';
+    const finalTodayRx = useVnstat && net?.todayRx != null ? net.todayRx : Math.max(todayRx, net?.todayRx || 0);
+    const finalTodayTx = useVnstat && net?.todayTx != null ? net.todayTx : Math.max(todayTx, net?.todayTx || 0);
+    const finalMonthRx = useVnstat && net?.monthRx != null ? net.monthRx : Math.max(monthRx, net?.monthRx || 0);
+    const finalMonthTx = useVnstat && net?.monthTx != null ? net.monthTx : Math.max(monthTx, net?.monthTx || 0);
 
     const result = {
       iface: net?.iface || '',
@@ -605,10 +599,10 @@ export class Store {
       txRate: Number.isFinite(net?.txRate) ? Math.round(net.txRate) : null,
       bootRx: Number.isFinite(net?.rxBytes) ? Math.round(net.rxBytes) : null,
       bootTx: Number.isFinite(net?.txBytes) ? Math.round(net.txBytes) : null,
-      todayRx: Math.round(useAgentToday && net?.todayRx != null ? net.todayRx : todayRx),
-      todayTx: Math.round(useAgentToday && net?.todayTx != null ? net.todayTx : todayTx),
-      monthRx: Math.round(useAgentMonth && net?.monthRx != null ? net.monthRx : monthRx),
-      monthTx: Math.round(useAgentMonth && net?.monthTx != null ? net.monthTx : monthTx),
+      todayRx: Math.round(finalTodayRx),
+      todayTx: Math.round(finalTodayTx),
+      monthRx: Math.round(finalMonthRx),
+      monthTx: Math.round(finalMonthTx),
     };
 
     if (includeHourly) {
@@ -619,13 +613,12 @@ export class Store {
           hourly.push({ t: h * HOUR, rxRate: 0, txRate: 0, rxBytes: 0, txBytes: 0 });
           continue;
         }
-        const { rx, tx } = bucketBytes(b);
         hourly.push({
           t: h * HOUR,
-          rxRate: b.netN ? Math.round(b.netInSum / b.netN) : Math.round(rx / 3600),
-          txRate: b.netN ? Math.round(b.netOutSum / b.netN) : Math.round(tx / 3600),
-          rxBytes: Math.round(rx),
-          txBytes: Math.round(tx),
+          rxRate: b.netN ? Math.round(b.netInSum / b.netN) : 0,
+          txRate: b.netN ? Math.round(b.netOutSum / b.netN) : 0,
+          rxBytes: Math.round(b.rxDelta || 0),
+          txBytes: Math.round(b.txDelta || 0),
         });
       }
       result.hourly = hourly;
