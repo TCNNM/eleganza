@@ -44,21 +44,6 @@ const DEFAULT_SITE = {
   historyDays: 35,
 };
 
-export function normalizeTrafficPlan(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const resetDayNum = raw.resetDay == null || raw.resetDay === '' ? null : Math.round(Number(raw.resetDay));
-  const resetDay = resetDayNum != null && Number.isFinite(resetDayNum) && resetDayNum >= 1 && resetDayNum <= 31
-    ? resetDayNum
-    : null;
-  const limitNum = raw.limitGB == null || raw.limitGB === '' ? null : Number(raw.limitGB);
-  const limitGB = limitNum != null && Number.isFinite(limitNum) && limitNum > 0
-    ? Math.round(limitNum * 100) / 100
-    : null;
-  const mode = ['both', 'tx', 'rx'].includes(raw.mode) ? raw.mode : 'both';
-  if (resetDay == null && limitGB == null && mode === 'both') return null;
-  return { resetDay, limitGB, mode };
-}
-
 function normalizeTarget(raw, index, site, thresholds, demo) {
   if (!raw || typeof raw !== 'object') throw new Error(`targets[${index}] 必须是对象`);
   const id = String(raw.id || `node-${index + 1}`).trim();
@@ -118,7 +103,6 @@ function normalizeTarget(raw, index, site, thresholds, demo) {
     hidden: raw.hidden === true,
     note: raw.note ? String(raw.note) : '',
     thresholds: { ...thresholds, ...(raw.thresholds || {}) },
-    trafficPlan: normalizeTrafficPlan(raw.trafficPlan),
   };
 
   if (type === 'agent' && !target.agentKey && !demo) {

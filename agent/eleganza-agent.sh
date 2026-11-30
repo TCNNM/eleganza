@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.3"
+VERSION="1.3.4"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -373,6 +373,85 @@ build_payload() {
   public_ip="$PUBLIC_IP"
   location_json="{\"city\":\"$(json_escape "$GEO_CITY")\",\"region\":\"$(json_escape "$GEO_REGION")\",\"country\":\"$(json_escape "$GEO_COUNTRY")\",\"lat\":${GEO_LAT:-null},\"lon\":${GEO_LON:-null}}"
 
+collect_nic_cycle() {
+  local nic="$1" cur_rx="$2" cur_tx="$3"
+  local today_rx=0 today_tx=0 month_rx=0 month_tx=0 src="nic"
+  local vjson="" parsed=""
+
+  # Priority 1: read server's own vnStat NIC database (respects server's MonthRotate billing cycle)
+  if [ -n "$nic" ] && command -v vnstat >/dev/null 2>&1; then
+    vjson="$(vnstat -i "$nic" --json 2>/dev/null || true)"
+    if [ -n "$vjson" ] && command -v jq >/dev/null 2>&1; then
+      parsed="$(printf '%s' "$vjson" | jq -r '
+        (.interfaces[0].traffic // {}) as $t |
+        (($t.day // []) | last // {}) as $d |
+        (($t.month // []) | last // {}) as $m |
+        [($d.rx // 0), ($d.tx // 0), ($m.rx // 0), ($m.tx // 0)] | @tsv
+      ' 2>/dev/null || true)"
+    elif [ -n "$vjson" ] && command -v python3 >/dev/null 2>&1; then
+      parsed="$(printf '%s' "$vjson" | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    t = data["interfaces"][0]["traffic"]
+    d = t.get("day", [{}])[-1] if t.get("day") else {}
+    m = t.get("month", [{}])[-1] if t.get("month") else {}
+    print(int(d.get("rx", 0)), int(d.get("tx", 0)), int(m.get("rx", 0)), int(m.get("tx", 0)))
+except Exception:
+    pass
+' 2>/dev/null || true)"
+    fi
+    if [ -n "$parsed" ]; then
+      set -- $parsed
+      if [ "${3:-0}" -gt 0 ] || [ "${4:-0}" -gt 0 ] || [ "${1:-0}" -gt 0 ] || [ "${2:-0}" -gt 0 ]; then
+        printf '%s %s %s %s %s' "${1:-0}" "${2:-0}" "${3:-0}" "${4:-0}" "vnstat"
+        return
+      fi
+    fi
+  fi
+
+  # Priority 2: local NIC state file tracking server's daily & monthly cycle across reboots
+  local state_dir="/var/lib/eleganza-agent"
+  local state_file="$state_dir/nic-traffic.state"
+  if ! mkdir -p "$state_dir" 2>/dev/null || [ ! -w "$state_dir" ]; then
+    state_file="${TMPDIR:-/tmp}/eleganza-nic-traffic.state"
+  fi
+  local day_key month_key
+  day_key="$(date +%Y-%m-%d 2>/dev/null || echo 1970-01-01)"
+  month_key="$(date +%Y-%m 2>/dev/null || echo 1970-01)"
+
+  local s_nic="" s_rx=0 s_tx=0 s_day="" s_drx=0 s_dtx=0 s_mon="" s_mrx=0 s_mtx=0
+  if [ -r "$state_file" ]; then
+    read -r s_nic s_rx s_tx s_day s_drx s_dtx s_mon s_mrx s_mtx < "$state_file" 2>/dev/null || true
+  fi
+
+  local drx=0 dtx=0
+  if [ "$s_nic" = "$nic" ] && [ -n "$s_day" ]; then
+    if [ "$cur_rx" -ge "${s_rx:-0}" ]; then drx=$((cur_rx - s_rx)); else drx="$cur_rx"; fi
+    if [ "$cur_tx" -ge "${s_tx:-0}" ]; then dtx=$((cur_tx - s_tx)); else dtx="$cur_tx"; fi
+    if [ "$s_day" = "$day_key" ]; then
+      today_rx=$(( ${s_drx:-0} + drx ))
+      today_tx=$(( ${s_dtx:-0} + dtx ))
+    else
+      today_rx="$drx"
+      today_tx="$dtx"
+    fi
+    if [ "$s_mon" = "$month_key" ]; then
+      month_rx=$(( ${s_mrx:-0} + drx ))
+      month_tx=$(( ${s_mtx:-0} + dtx ))
+    else
+      month_rx="$drx"
+      month_tx="$dtx"
+    fi
+  fi
+
+  printf '%s %s %s %s %s %s %s %s %s\n' \
+    "${nic:-auto}" "$cur_rx" "$cur_tx" "$day_key" "$today_rx" "$today_tx" "$month_key" "$month_rx" "$month_tx" \
+    > "${state_file}.tmp" 2>/dev/null && mv -f "${state_file}.tmp" "$state_file" 2>/dev/null || true
+
+  printf '%s %s %s %s %s' "$today_rx" "$today_tx" "$month_rx" "$month_tx" "$src"
+}
+
   t2="$(date +%s 2>/dev/null || echo "$t1")"
   dt=$((t2 - t1))
   if [ "$dt" -lt 1 ]; then
@@ -386,8 +465,12 @@ build_payload() {
   if [ "$rx2" -ge "$rx1" ]; then rx_rate=$(( (rx2 - rx1) / dt )); fi
   if [ "$tx2" -ge "$tx1" ]; then tx_rate=$(( (tx2 - tx1) / dt )); fi
 
+  local cyc_today_rx=0 cyc_today_tx=0 cyc_month_rx=0 cyc_month_tx=0 cyc_src="nic"
+  set -- $(collect_nic_cycle "$nic" "$rx2" "$tx2")
+  cyc_today_rx="${1:-0}"; cyc_today_tx="${2:-0}"; cyc_month_rx="${3:-0}"; cyc_month_tx="${4:-0}"; cyc_src="${5:-nic}"
+
   payload="$(cat <<EOF
-{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
+{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","source":"$(json_escape "$cyc_src")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate,"todayRx":$cyc_today_rx,"todayTx":$cyc_today_tx,"monthRx":$cyc_month_rx,"monthTx":$cyc_month_tx},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
 EOF
 )"
   printf '%s' "$payload"

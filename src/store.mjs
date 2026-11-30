@@ -56,7 +56,7 @@ const ISP_HISTORY_SIZE = 90;
 
 // Agent version that this panel can update agents to. Keep in sync with
 // agent/eleganza-agent.sh.
-export const LATEST_AGENT_VERSION = '1.3.3';
+export const LATEST_AGENT_VERSION = '1.3.4';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
@@ -422,7 +422,18 @@ export class Store {
       disks,
       load: agent.load,
       uptimeSeconds: agent.uptimeSeconds,
-      net: { iface: netIface, rxRate, txRate, rxBytes: agent.rxBytes, txBytes: agent.txBytes },
+      net: {
+        iface: netIface,
+        source: String(net.source || '').slice(0, 16),
+        rxRate,
+        txRate,
+        rxBytes: agent.rxBytes,
+        txBytes: agent.txBytes,
+        todayRx: Number.isFinite(Number(net.todayRx)) && Number(net.todayRx) >= 0 ? Math.round(Number(net.todayRx)) : null,
+        todayTx: Number.isFinite(Number(net.todayTx)) && Number(net.todayTx) >= 0 ? Math.round(Number(net.todayTx)) : null,
+        monthRx: Number.isFinite(Number(net.monthRx)) && Number(net.monthRx) >= 0 ? Math.round(Number(net.monthRx)) : null,
+        monthTx: Number.isFinite(Number(net.monthTx)) && Number(net.monthTx) >= 0 ? Math.round(Number(net.monthTx)) : null,
+      },
     };
     state.metrics = metrics;
     state.services = Array.isArray(report.services)
@@ -548,41 +559,20 @@ export class Store {
     this.pruneBuckets();
   }
 
-  billingCycleWindow(resetDay, now = Date.now()) {
-    const d = new Date(now);
-    const makeDate = (year, month, day) => {
-      const lastDay = new Date(year, month + 1, 0).getDate();
-      return new Date(year, month, Math.min(day, lastDay), 0, 0, 0, 0);
-    };
-    let start = makeDate(d.getFullYear(), d.getMonth(), resetDay);
-    if (start.getTime() > now) {
-      start = makeDate(d.getFullYear(), d.getMonth() - 1, resetDay);
-    }
-    const nextReset = makeDate(start.getFullYear(), start.getMonth() + 1, resetDay);
-    const daysLeft = Math.max(0, Math.ceil((nextReset.getTime() - now) / DAY));
-    return { start: start.getTime(), nextReset: nextReset.getTime(), daysLeft };
-  }
-
   trafficSummary(state, now = Date.now(), { includeHourly = false } = {}) {
     const net = state.metrics?.net;
     const hasAgent = state.target.type === 'agent' || Boolean(net);
     if (!hasAgent) return null;
-    const plan = state.target.trafficPlan || null;
-    const resetDay = plan?.resetDay ?? null;
-    const limitGB = plan?.limitGB ?? null;
-    const mode = plan?.mode || 'both';
-    const cycleWin = resetDay ? this.billingCycleWindow(resetDay, now) : null;
-
     const dayStart = new Date(now);
     dayStart.setHours(0, 0, 0, 0);
     const todayStartHour = Math.floor(dayStart.getTime() / HOUR);
-    const cycleStartHour = Math.floor((cycleWin ? cycleWin.start : (now - 30 * DAY)) / HOUR);
+    const monthStartHour = Math.floor((now - 30 * DAY) / HOUR);
     const currentHour = Math.floor(now / HOUR);
 
     let todayRx = 0;
     let todayTx = 0;
-    let cycleRx = 0;
-    let cycleTx = 0;
+    let monthRx = 0;
+    let monthTx = 0;
 
     const bucketBytes = (bucket) => {
       let rx = bucket.rxDelta || 0;
@@ -595,45 +585,30 @@ export class Store {
     };
 
     for (const [hour, bucket] of state.buckets) {
-      if (hour > currentHour) continue;
+      if (hour < monthStartHour || hour > currentHour) continue;
       const { rx, tx } = bucketBytes(bucket);
-      if (hour >= cycleStartHour) {
-        cycleRx += rx;
-        cycleTx += tx;
-      }
+      monthRx += rx;
+      monthTx += tx;
       if (hour >= todayStartHour) {
         todayRx += rx;
         todayTx += tx;
       }
     }
 
-    const cycleUsed = mode === 'tx' ? cycleTx : (mode === 'rx' ? cycleRx : (cycleRx + cycleTx));
-    const limitBytes = limitGB ? Math.round(limitGB * 1024 * 1024 * 1024) : null;
-    const percent = limitBytes ? round(Math.min(100, (cycleUsed / limitBytes) * 100), 1) : null;
+    const useAgentToday = net?.source === 'vnstat' || ((net?.todayRx || 0) + (net?.todayTx || 0)) > (todayRx + todayTx);
+    const useAgentMonth = net?.source === 'vnstat' || ((net?.monthRx || 0) + (net?.monthTx || 0)) > (monthRx + monthTx);
 
     const result = {
       iface: net?.iface || '',
+      source: net?.source || '',
       rxRate: Number.isFinite(net?.rxRate) ? Math.round(net.rxRate) : null,
       txRate: Number.isFinite(net?.txRate) ? Math.round(net.txRate) : null,
       bootRx: Number.isFinite(net?.rxBytes) ? Math.round(net.rxBytes) : null,
       bootTx: Number.isFinite(net?.txBytes) ? Math.round(net.txBytes) : null,
-      todayRx: Math.round(todayRx),
-      todayTx: Math.round(todayTx),
-      monthRx: Math.round(cycleRx),
-      monthTx: Math.round(cycleTx),
-      cycle: {
-        resetDay,
-        limitGB,
-        limitBytes,
-        mode,
-        start: cycleWin ? cycleWin.start : (now - 30 * DAY),
-        nextReset: cycleWin ? cycleWin.nextReset : null,
-        daysLeft: cycleWin ? cycleWin.daysLeft : null,
-        rx: Math.round(cycleRx),
-        tx: Math.round(cycleTx),
-        used: Math.round(cycleUsed),
-        percent,
-      },
+      todayRx: Math.round(useAgentToday && net?.todayRx != null ? net.todayRx : todayRx),
+      todayTx: Math.round(useAgentToday && net?.todayTx != null ? net.todayTx : todayTx),
+      monthRx: Math.round(useAgentMonth && net?.monthRx != null ? net.monthRx : monthRx),
+      monthTx: Math.round(useAgentMonth && net?.monthTx != null ? net.monthTx : monthTx),
     };
 
     if (includeHourly) {
