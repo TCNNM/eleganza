@@ -56,7 +56,7 @@ const ISP_HISTORY_SIZE = 90;
 
 // Agent version that this panel can update agents to. Keep in sync with
 // agent/eleganza-agent.sh.
-export const LATEST_AGENT_VERSION = '1.4.0';
+export const LATEST_AGENT_VERSION = '1.3.4';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
@@ -69,23 +69,9 @@ function normalizeIsp(raw, now) {
     if (!ISP_KEYS.includes(key)) continue;
     const ms = Number(item.ms);
     const loss = Number(item.loss);
-    const jitter = Number(item.jitter);
-    const regions = item.regions && typeof item.regions === 'object'
-      ? Object.fromEntries(
-        ['bj', 'sh', 'gd']
-          .filter((r) => r in item.regions)
-          .map((r) => {
-            const v = Number(item.regions[r]);
-            return [r, item.regions[r] != null && Number.isFinite(v) && v >= 0 ? round(Math.min(v, 60_000), 1) : null];
-          }),
-      )
-      : null;
     result[key] = {
       ms: item.ms != null && Number.isFinite(ms) && ms >= 0 ? round(Math.min(ms, 60_000), 1) : null,
       loss: Number.isFinite(loss) ? round(Math.min(100, Math.max(0, loss)), 1) : (Number.isFinite(ms) ? 0 : 100),
-      jitter: item.jitter != null && Number.isFinite(jitter) && jitter >= 0 ? round(Math.min(jitter, 10_000), 1) : null,
-      method: item.method ? String(item.method).slice(0, 24) : '',
-      regions: regions && Object.keys(regions).length ? regions : null,
       at: now,
     };
   }
@@ -456,19 +442,12 @@ export class Store {
         active: service.active !== false,
       })).filter((service) => service.name)
       : state.services;
-    const parsedIsp = this.recordIsp(id, report.isp, now);
-    const ispLatencies = parsedIsp
-      ? ISP_KEYS.map((k) => parsedIsp[k]?.ms).filter((v) => Number.isFinite(v))
-      : [];
-    const effectiveLatency = Number.isFinite(Number(report.latencyMs))
-      ? Number(report.latencyMs)
-      : (ispLatencies.length ? round(ispLatencies.reduce((s, v) => s + v, 0) / ispLatencies.length, 1) : null);
-    state.agent.latencyMs = effectiveLatency;
+    this.recordIsp(id, report.isp, now);
 
     this.recordSample(id, {
       t: now,
       ok: true,
-      latencyMs: effectiveLatency,
+      latencyMs: report.latencyMs,
       code: null,
       metrics,
       netInRate: rxRate,
@@ -505,9 +484,6 @@ export class Store {
         name: ISP_NAMES[key],
         ms: current.ms,
         loss: current.loss,
-        jitter: current.jitter ?? null,
-        method: current.method || '',
-        regions: current.regions || null,
         avg: valid.length ? round(valid.reduce((sum, value) => sum + value, 0) / valid.length, 1) : null,
         history: values.slice(-30),
       };
