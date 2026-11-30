@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.5"
+VERSION="1.3.6"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -465,12 +465,68 @@ except Exception:
   if [ "$rx2" -ge "$rx1" ]; then rx_rate=$(( (rx2 - rx1) / dt )); fi
   if [ "$tx2" -ge "$tx1" ]; then tx_rate=$(( (tx2 - tx1) / dt )); fi
 
+detect_nic_reset_info() {
+  local nic="$1" day="" vjson=""
+  if [ -n "${ELEGANZA_TRAFFIC_RESET_DAY:-}" ]; then
+    case "$ELEGANZA_TRAFFIC_RESET_DAY" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ "$ELEGANZA_TRAFFIC_RESET_DAY" -ge 1 ] && [ "$ELEGANZA_TRAFFIC_RESET_DAY" -le 31 ]; then
+          day="$ELEGANZA_TRAFFIC_RESET_DAY"
+        fi
+        ;;
+    esac
+  fi
+  if [ -z "$day" ] && [ -r /etc/vnstat.conf ]; then
+    day="$(awk '/^[[:space:]]*MonthRotate[[:space:]]+[0-9]+/ { print $2; exit }' /etc/vnstat.conf 2>/dev/null || true)"
+    case "$day" in
+      ''|*[!0-9]*) day="" ;;
+      *) [ "$day" -ge 1 ] && [ "$day" -le 31 ] || day="" ;;
+    esac
+  fi
+  if [ -z "$day" ] && [ -n "$nic" ] && command -v vnstat >/dev/null 2>&1; then
+    vjson="$(vnstat -i "$nic" --json 2>/dev/null || true)"
+    if [ -n "$vjson" ] && command -v jq >/dev/null 2>&1; then
+      day="$(printf '%s' "$vjson" | jq -r '.interfaces[0].created.date.day // empty' 2>/dev/null || true)"
+    fi
+    case "$day" in
+      ''|*[!0-9]*) day="" ;;
+      *) [ "$day" -ge 1 ] && [ "$day" -le 31 ] || day="" ;;
+    esac
+  fi
+  [ -n "$day" ] || day=1
+
+  local next_ms=""
+  if command -v python3 >/dev/null 2>&1; then
+    next_ms="$(python3 - "$day" <<'PY' 2>/dev/null || true
+import calendar, datetime, sys
+day = int(sys.argv[1])
+now = datetime.datetime.now().astimezone()
+def make_dt(y, m, d):
+    last = calendar.monthrange(y, m)[1]
+    return now.replace(year=y, month=m, day=min(d, last), hour=0, minute=0, second=0, microsecond=0)
+nxt = make_dt(now.year, now.month, day)
+if nxt <= now:
+    y, m = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+    nxt = make_dt(y, m, day)
+print(int(nxt.timestamp() * 1000))
+PY
+)"
+  fi
+  case "$next_ms" in ''|*[!0-9]*) next_ms="null" ;; esac
+  printf '%s %s' "$day" "$next_ms"
+}
+
   local cyc_today_rx=0 cyc_today_tx=0 cyc_month_rx=0 cyc_month_tx=0 cyc_src="nic"
   set -- $(collect_nic_cycle "$nic" "$rx2" "$tx2")
   cyc_today_rx="${1:-0}"; cyc_today_tx="${2:-0}"; cyc_month_rx="${3:-0}"; cyc_month_tx="${4:-0}"; cyc_src="${5:-nic}"
 
+  local nic_reset_day=1 nic_next_reset="null"
+  set -- $(detect_nic_reset_info "$nic")
+  nic_reset_day="${1:-1}"; nic_next_reset="${2:-null}"
+
   payload="$(cat <<EOF
-{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","source":"$(json_escape "$cyc_src")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate,"todayRx":$cyc_today_rx,"todayTx":$cyc_today_tx,"monthRx":$cyc_month_rx,"monthTx":$cyc_month_tx},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
+{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","source":"$(json_escape "$cyc_src")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate,"todayRx":$cyc_today_rx,"todayTx":$cyc_today_tx,"monthRx":$cyc_month_rx,"monthTx":$cyc_month_tx,"resetDay":$nic_reset_day,"nextResetAt":$nic_next_reset},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
 EOF
 )"
   printf '%s' "$payload"
