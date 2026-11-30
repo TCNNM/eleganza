@@ -2701,3 +2701,12 @@ html[data-style] body[data-page="overview"] .traffic-strip {
 .traffic-line.is-tx {
   stroke: #3ee0a4;
 }
+
+/* Two-column stat grid after removing latency */
+.node-stats.node-stats-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.drawer-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

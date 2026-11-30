@@ -254,14 +254,14 @@
 
       <article class="kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">平均延迟</span>
+          <span class="kpi-label">全网实时流量</span>
           <span class="kpi-icon blue">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M12 4v4m0 8v4M4 12h4m8 0h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.5"/></svg>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 4v16m0-16-4 4m4-4 4 4M12 20l-4-4m4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
         </div>
-        <div class="kpi-value"><span id="kpi-latency">—</span><em>ms</em></div>
-        <div class="kpi-foot" id="kpi-latency-foot">全部服务器均值</div>
-        <div class="kpi-bars" id="kpi-latency-bars"></div>
+        <div class="kpi-value"><span id="kpi-latency">—</span></div>
+        <div class="kpi-foot" id="kpi-latency-foot">等待网卡流量上报</div>
+        <div class="kpi-bars" id="kpi-latency-bars" hidden></div>
         <div class="kpi-isp" id="kpi-isp" hidden></div>
       </article>
 
@@ -290,8 +290,8 @@
         <div class="section-title">
           <span class="section-index">01</span>
           <div>
-            <h2>服务器</h2>
-            <p>实时探测结果、三网延迟与最近 30 天可用率</p>
+            <h2>服务器状态</h2>
+            <p>实时系统负载、网卡流量与最近 30 天可用率</p>
           </div>
         </div>
         <div class="node-tools">

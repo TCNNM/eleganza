@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.4"
+VERSION="1.3.5"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -76,7 +76,7 @@ case "$SELF_PATH" in
   *) SELF_PATH="$(cd "$(dirname "$SELF_PATH")" 2>/dev/null && pwd)/$(basename "$SELF_PATH")" ;;
 esac
 SELF_PATH="$(readlink -f "$SELF_PATH" 2>/dev/null || printf '%s' "$SELF_PATH")"
-ISP_TARGETS="${ELEGANZA_ISP:-ct=gd-ct-v4.ip.zstaticcdn.com:80 cu=gd-cu-v4.ip.zstaticcdn.com:80 cm=gd-cm-v4.ip.zstaticcdn.com:80}"
+ISP_TARGETS="${ELEGANZA_ISP:-off}"
 ISP_SAMPLES="${ELEGANZA_ISP_SAMPLES:-3}"
 case "$ISP_SAMPLES" in ''|*[!0-9]*) ISP_SAMPLES=3 ;; esac
 [ "$ISP_SAMPLES" -lt 1 ] && ISP_SAMPLES=1
