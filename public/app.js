@@ -589,17 +589,21 @@ function trafficStrip(target) {
   const up = tr.txRate != null ? formatRate(tr.txRate) : '—';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
   const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
-  const totalTip = `今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · 30天 ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)}`;
+  const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
+  const nicTag = tr.iface ? `[${tr.iface}] ` : '';
+  const totalTip = `${nicTag}今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · 30天 ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)} · 网卡累计 ↓${formatBytes(tr.bootRx)} / ↑${formatBytes(tr.bootTx)}`;
+  const volHtml = todayTotal > 0
+    ? `<span>今日 <b>${formatBytes(todayTotal)}</b></span><span>30天 <b>${formatBytes(monthTotal)}</b></span>`
+    : (bootTotal > 0
+      ? `<span>网卡累计 <b>${formatBytes(bootTotal)}</b></span>`
+      : `<span>今日 <b>0 B</b></span><span>30天 <b>0 B</b></span>`);
   return `
     <div class="traffic-strip" title="${escapeHtml(totalTip)}">
       <div class="traffic-speed">
         <span class="tr-rx"><i>↓</i><b>${down}</b></span>
         <span class="tr-tx"><i>↑</i><b>${up}</b></span>
       </div>
-      <div class="traffic-vol">
-        <span>今日 <b>${todayTotal > 0 ? formatBytes(todayTotal) : '0 B'}</b></span>
-        <span>30天 <b>${monthTotal > 0 ? formatBytes(monthTotal) : '0 B'}</b></span>
-      </div>
+      <div class="traffic-vol">${volHtml}</div>
     </div>`;
 }
 
@@ -608,6 +612,7 @@ function trafficDrawerSection(detail) {
   if (!tr) return '';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
   const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
+  const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
   const hourly = Array.isArray(tr.hourly) ? tr.hourly : [];
   const maxRate = Math.max(
     1024,
@@ -630,12 +635,13 @@ function trafficDrawerSection(detail) {
   const rxPath = toPath('rxRate');
   const txPath = toPath('txRate');
   const peakText = `峰值 ${formatRate(maxRate)}`;
+  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)} · 实时速率与累计` : '网卡实时速率 · 今日与 30 天累计';
 
   return `
     <section class="drawer-section traffic-section">
       <div class="section-row">
         <h3>流量监测</h3>
-        <span class="hint">实时速率 · 今日与 30 天累计</span>
+        <span class="hint">${nicHint}</span>
       </div>
       <div class="traffic-tiles">
         <div class="traffic-tile is-rx">
@@ -654,9 +660,9 @@ function trafficDrawerSection(detail) {
           <small>↓ ${formatBytes(tr.todayRx)} · ↑ ${formatBytes(tr.todayTx)}</small>
         </div>
         <div class="traffic-tile">
-          <span>30 天流量</span>
-          <strong>${monthTotal > 0 ? formatBytes(monthTotal) : '0 B'}</strong>
-          <small>↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}</small>
+          <span>${monthTotal > 0 ? '30 天流量' : '网卡开机累计'}</span>
+          <strong>${monthTotal > 0 ? formatBytes(monthTotal) : (bootTotal > 0 ? formatBytes(bootTotal) : '0 B')}</strong>
+          <small>${monthTotal > 0 ? `↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}` : `↓ ${formatBytes(tr.bootRx)} · ↑ ${formatBytes(tr.bootTx)}`}</small>
         </div>
       </div>
       ${hourly.length ? `
