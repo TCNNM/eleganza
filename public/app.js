@@ -588,15 +588,22 @@ function trafficStrip(target) {
   const down = tr.rxRate != null ? formatRate(tr.rxRate) : '—';
   const up = tr.txRate != null ? formatRate(tr.txRate) : '—';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
-  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
   const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
+  const cyc = tr.cycle || {};
+  const cycleUsed = cyc.used != null ? cyc.used : ((tr.monthRx || 0) + (tr.monthTx || 0));
+  const cycleLabel = cyc.resetDay ? `本周期` : `30天`;
   const nicTag = tr.iface ? `[${tr.iface}] ` : '';
-  const totalTip = `${nicTag}今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · 30天 ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)} · 网卡累计 ↓${formatBytes(tr.bootRx)} / ↑${formatBytes(tr.bootTx)}`;
-  const volHtml = todayTotal > 0
-    ? `<span>今日 <b>${formatBytes(todayTotal)}</b></span><span>30天 <b>${formatBytes(monthTotal)}</b></span>`
+  const resetInfo = cyc.resetDay ? `每月 ${cyc.resetDay} 日重置（剩 ${cyc.daysLeft} 天）· ` : '';
+  const totalTip = `${nicTag}${resetInfo}今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · ${cycleLabel} ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)} · 网卡累计 ↓${formatBytes(tr.bootRx)} / ↑${formatBytes(tr.bootTx)}`;
+  const quotaStr = cyc.limitBytes ? ` / ${formatBytes(cyc.limitBytes)}` : '';
+  const volHtml = (cycleUsed > 0 || cyc.resetDay || cyc.limitBytes)
+    ? `<span>今日 <b>${todayTotal > 0 ? formatBytes(todayTotal) : '0 B'}</b></span><span>${cycleLabel} <b>${cycleUsed > 0 ? formatBytes(cycleUsed) : '0 B'}${quotaStr}</b></span>`
     : (bootTotal > 0
       ? `<span>网卡累计 <b>${formatBytes(bootTotal)}</b></span>`
-      : `<span>今日 <b>0 B</b></span><span>30天 <b>0 B</b></span>`);
+      : `<span>今日 <b>0 B</b></span><span>${cycleLabel} <b>0 B</b></span>`);
+  const barHtml = cyc.percent != null
+    ? `<div class="traffic-quota-bar"><span class="${cyc.percent >= 85 ? 'is-hot' : (cyc.percent >= 65 ? 'is-warm' : '')}" style="width:${Math.min(100, cyc.percent)}%"></span></div>`
+    : '';
   return `
     <div class="traffic-strip" title="${escapeHtml(totalTip)}">
       <div class="traffic-speed">
@@ -604,6 +611,7 @@ function trafficStrip(target) {
         <span class="tr-tx"><i>↑</i><b>${up}</b></span>
       </div>
       <div class="traffic-vol">${volHtml}</div>
+      ${barHtml}
     </div>`;
 }
 
@@ -611,8 +619,20 @@ function trafficDrawerSection(detail) {
   const tr = detail.traffic;
   if (!tr) return '';
   const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
-  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
   const bootTotal = (tr.bootRx || 0) + (tr.bootTx || 0);
+  const cyc = tr.cycle || {};
+  const cycleUsed = cyc.used != null ? cyc.used : ((tr.monthRx || 0) + (tr.monthTx || 0));
+  const modeLabel = cyc.mode === 'tx' ? '仅出站' : (cyc.mode === 'rx' ? '仅入站' : '双向');
+  const cycleTitle = cyc.resetDay ? `本周期流量（${modeLabel}）` : (cycleUsed > 0 ? `近 30 天流量` : '网卡开机累计');
+  const cycleVal = (cyc.resetDay || cycleUsed > 0)
+    ? `${cycleUsed > 0 ? formatBytes(cycleUsed) : '0 B'}${cyc.limitBytes ? ` / ${formatBytes(cyc.limitBytes)}` : ''}`
+    : (bootTotal > 0 ? formatBytes(bootTotal) : '0 B');
+  const cycleSub = cyc.resetDay
+    ? `每月 ${cyc.resetDay} 日重置 · 剩 ${cyc.daysLeft} 天 · ↓ ${formatBytes(cyc.rx)} / ↑ ${formatBytes(cyc.tx)}`
+    : (cycleUsed > 0
+      ? `↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}`
+      : `↓ ${formatBytes(tr.bootRx)} · ↑ ${formatBytes(tr.bootTx)}`);
+
   const hourly = Array.isArray(tr.hourly) ? tr.hourly : [];
   const maxRate = Math.max(
     1024,
@@ -635,13 +655,22 @@ function trafficDrawerSection(detail) {
   const rxPath = toPath('rxRate');
   const txPath = toPath('txRate');
   const peakText = `峰值 ${formatRate(maxRate)}`;
-  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)} · 实时速率与累计` : '网卡实时速率 · 今日与 30 天累计';
+  const nicHint = tr.iface ? `网卡 ${escapeHtml(tr.iface)}` : '网卡实时监测';
+  const planBtn = state.auth?.user?.role === 'admin'
+    ? '<button class="drawer-rename traffic-plan-btn" type="button" data-action="traffic-plan">重置周期</button>'
+    : '';
+  const quotaBar = cyc.percent != null
+    ? `<div class="traffic-quota-bar is-drawer"><span class="${cyc.percent >= 85 ? 'is-hot' : (cyc.percent >= 65 ? 'is-warm' : '')}" style="width:${Math.min(100, cyc.percent)}%"></span></div>`
+    : '';
 
   return `
     <section class="drawer-section traffic-section">
       <div class="section-row">
         <h3>流量监测</h3>
-        <span class="hint">${nicHint}</span>
+        <div class="traffic-head-actions">
+          <span class="hint">${nicHint}</span>
+          ${planBtn}
+        </div>
       </div>
       <div class="traffic-tiles">
         <div class="traffic-tile is-rx">
@@ -660,9 +689,10 @@ function trafficDrawerSection(detail) {
           <small>↓ ${formatBytes(tr.todayRx)} · ↑ ${formatBytes(tr.todayTx)}</small>
         </div>
         <div class="traffic-tile">
-          <span>${monthTotal > 0 ? '30 天流量' : '网卡开机累计'}</span>
-          <strong>${monthTotal > 0 ? formatBytes(monthTotal) : (bootTotal > 0 ? formatBytes(bootTotal) : '0 B')}</strong>
-          <small>${monthTotal > 0 ? `↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}` : `↓ ${formatBytes(tr.bootRx)} · ↑ ${formatBytes(tr.bootTx)}`}</small>
+          <span>${cycleTitle}</span>
+          <strong>${cycleVal}</strong>
+          <small>${cycleSub}</small>
+          ${quotaBar}
         </div>
       </div>
       ${hourly.length ? `
@@ -1170,6 +1200,7 @@ function bindDrawer() {
   $('.drawer-close', els.drawerContent)?.addEventListener('click', closeDrawer);
   $('[data-action="rename"]', els.drawerContent)?.addEventListener('click', openRenameTargetDialog);
   $('[data-action="delete"]', els.drawerContent)?.addEventListener('click', openDeleteTargetDialog);
+  $('[data-action="traffic-plan"]', els.drawerContent)?.addEventListener('click', openTrafficPlanDialog);
   $$('[data-range]', els.drawerContent).forEach((button) => {
     button.addEventListener('click', () => {
       if (state.range === button.dataset.range) return;
@@ -1177,6 +1208,74 @@ function bindDrawer() {
       $$('[data-range]', els.drawerContent).forEach((item) => item.classList.toggle('is-active', item === button));
       loadDetail(false);
     });
+  });
+}
+
+function openTrafficPlanDialog() {
+  if (state.auth?.user?.role !== 'admin' || !state.detail) return;
+  const target = state.detail.target;
+  const cyc = state.detail.traffic?.cycle || {};
+  const resetDay = cyc.resetDay ?? '';
+  const limitGB = cyc.limitGB ?? '';
+  const mode = cyc.mode || 'both';
+  openDialog({
+    kicker: 'TRAFFIC CYCLE',
+    title: `流量重置周期 · ${target.name}`,
+    subtitle: '与服务器商家的月度账单重置日对齐，每个重置日 00:00 自动开始新周期统计。',
+    body: `
+      <form id="traffic-plan-form" class="modal-form" novalidate>
+        <div class="form-field">
+          <label for="tp-reset-day">每月流量重置日（1–31 日，留空则按近 30 天滚动）</label>
+          <input id="tp-reset-day" name="resetDay" type="number" min="1" max="31" step="1" placeholder="例如：15（表示每月 15 日重置）" value="${escapeHtml(String(resetDay))}" />
+        </div>
+        <div class="form-field">
+          <label for="tp-limit-gb">月流量配额（GB，留空或填 0 表示不限）</label>
+          <input id="tp-limit-gb" name="limitGB" type="number" min="0" step="any" placeholder="例如：1000（表示 1 TB）" value="${escapeHtml(String(limitGB))}" />
+        </div>
+        <div class="form-field">
+          <label for="tp-mode">计费统计方向</label>
+          <select id="tp-mode" name="mode">
+            <option value="both" ${mode === 'both' ? 'selected' : ''}>双向合计（下载 + 上传）</option>
+            <option value="tx" ${mode === 'tx' ? 'selected' : ''}>仅统计出站（上传 TX）</option>
+            <option value="rx" ${mode === 'rx' ? 'selected' : ''}>仅统计入站（下载 RX）</option>
+          </select>
+        </div>
+        <div class="dialog-actions">
+          <button class="button primary" type="submit">保存周期设置</button>
+        </div>
+      </form>`,
+  });
+  const form = $('#traffic-plan-form', els.dialogBody);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fd = new FormData(form);
+    const rawDay = String(fd.get('resetDay') || '').trim();
+    const rawLimit = String(fd.get('limitGB') || '').trim();
+    const selMode = String(fd.get('mode') || 'both');
+    const resetDayVal = rawDay === '' ? null : Number(rawDay);
+    const limitVal = rawLimit === '' || Number(rawLimit) === 0 ? null : Number(rawLimit);
+    if (resetDayVal != null && (!Number.isInteger(resetDayVal) || resetDayVal < 1 || resetDayVal > 31)) {
+      dialogError(form, '每月重置日必须为 1–31 的整数');
+      return;
+    }
+    if (limitVal != null && (!Number.isFinite(limitVal) || limitVal < 0)) {
+      dialogError(form, '月流量配额必须为非负数字');
+      return;
+    }
+    try {
+      await api(`/api/admin/targets/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          trafficPlan: { resetDay: resetDayVal, limitGB: limitVal, mode: selMode },
+        }),
+      });
+      closeDialog();
+      toast('流量重置周期已保存');
+      await refreshOverview();
+      if (state.selectedId === target.id) await loadDetail(false);
+    } catch (error) {
+      dialogError(form, error.message);
+    }
   });
 }
 
