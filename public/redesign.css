@@ -2563,3 +2563,141 @@ html[data-style] body[data-page="overview"] .globe-panel {
 html[data-style] body[data-page="overview"] .globe-stage {
   width: 100%;
 }
+
+/* ======================================= Per-Server Traffic Monitoring UI */
+
+.traffic-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px);
+  background: rgba(127, 140, 160, 0.045);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-speed,
+.traffic-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.traffic-speed span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-2);
+}
+
+.traffic-speed i {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.traffic-speed .tr-rx i {
+  color: #4f9dff;
+}
+
+.traffic-speed .tr-tx i {
+  color: #3ee0a4;
+}
+
+.traffic-speed b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.traffic-vol span {
+  color: var(--text-3);
+}
+
+.traffic-vol b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* Compact inline strip on overview left column */
+html[data-style] body[data-page="overview"] .traffic-strip {
+  margin-top: 4px;
+  padding: 4px 6px;
+  font-size: 10px;
+}
+
+/* Drawer: Traffic Monitoring Section */
+.traffic-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.traffic-tile {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 10px);
+  background: rgba(127, 140, 160, 0.045);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.traffic-tile.is-rx {
+  border-left: 2px solid #4f9dff;
+}
+
+.traffic-tile.is-tx {
+  border-left: 2px solid #3ee0a4;
+}
+
+.traffic-tile span {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.traffic-tile strong {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-tile small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.traffic-chart {
+  height: 110px;
+  margin-top: 12px;
+  padding: 4px 0;
+}
+
+.traffic-chart svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.traffic-line {
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.traffic-line.is-rx {
+  stroke: #4f9dff;
+}
+
+.traffic-line.is-tx {
+  stroke: #3ee0a4;
+}

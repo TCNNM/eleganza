@@ -252,6 +252,19 @@ function formatMbps(bytesPerSecond) {
   return `${bits.toFixed(0)} bps`;
 }
 
+function formatRate(bytesPerSecond) {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond < 0) return '—';
+  if (bytesPerSecond < 1024) return `${Math.round(bytesPerSecond)} B/s`;
+  const units = ['KB/s', 'MB/s', 'GB/s'];
+  let value = bytesPerSecond / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
+}
+
 function statusPill(status) {
   const label = STATUS_LABEL[status] || status;
   return `<span class="status-pill ${status}"><i></i>${label}</span>`;
@@ -560,12 +573,108 @@ function nodeCard(target) {
       <div class="daily-bars">${daily}</div>
     </div>
     ${meters}
+    ${trafficStrip(target)}
     ${note}
     <footer class="node-foot">
       <span class="endpoint" title="${escapeHtml(target.endpoint)}">${escapeHtml(target.endpoint)}</span>
       <span class="last-seen">${relativePillAgo(target.lastCheck)}</span>
     </footer>
   </article>`;
+}
+
+function trafficStrip(target) {
+  const tr = target.traffic;
+  if (!tr) return '';
+  const down = tr.rxRate != null ? formatRate(tr.rxRate) : '—';
+  const up = tr.txRate != null ? formatRate(tr.txRate) : '—';
+  const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
+  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
+  const totalTip = `今日 ↓${formatBytes(tr.todayRx)} / ↑${formatBytes(tr.todayTx)} · 30天 ↓${formatBytes(tr.monthRx)} / ↑${formatBytes(tr.monthTx)}`;
+  return `
+    <div class="traffic-strip" title="${escapeHtml(totalTip)}">
+      <div class="traffic-speed">
+        <span class="tr-rx"><i>↓</i><b>${down}</b></span>
+        <span class="tr-tx"><i>↑</i><b>${up}</b></span>
+      </div>
+      <div class="traffic-vol">
+        <span>今日 <b>${todayTotal > 0 ? formatBytes(todayTotal) : '0 B'}</b></span>
+        <span>30天 <b>${monthTotal > 0 ? formatBytes(monthTotal) : '0 B'}</b></span>
+      </div>
+    </div>`;
+}
+
+function trafficDrawerSection(detail) {
+  const tr = detail.traffic;
+  if (!tr) return '';
+  const todayTotal = (tr.todayRx || 0) + (tr.todayTx || 0);
+  const monthTotal = (tr.monthRx || 0) + (tr.monthTx || 0);
+  const hourly = Array.isArray(tr.hourly) ? tr.hourly : [];
+  const maxRate = Math.max(
+    1024,
+    ...hourly.map((h) => Math.max(h.rxRate || 0, h.txRate || 0)),
+  );
+  const width = 460;
+  const height = 110;
+  const padX = 6;
+  const padY = 10;
+  const plotW = width - padX * 2;
+  const plotH = height - padY * 2;
+  const toPath = (key) => {
+    if (!hourly.length) return '';
+    return hourly.map((h, i) => {
+      const x = padX + (hourly.length === 1 ? plotW / 2 : (i / (hourly.length - 1)) * plotW);
+      const y = padY + plotH - Math.min(1, (h[key] || 0) / maxRate) * plotH;
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+  };
+  const rxPath = toPath('rxRate');
+  const txPath = toPath('txRate');
+  const peakText = `峰值 ${formatRate(maxRate)}`;
+
+  return `
+    <section class="drawer-section traffic-section">
+      <div class="section-row">
+        <h3>流量监测</h3>
+        <span class="hint">实时速率 · 今日与 30 天累计</span>
+      </div>
+      <div class="traffic-tiles">
+        <div class="traffic-tile is-rx">
+          <span>实时下载 ↓</span>
+          <strong>${tr.rxRate != null ? formatRate(tr.rxRate) : '—'}</strong>
+          <small>${tr.rxRate != null ? formatMbps(tr.rxRate) : '等待上报'}</small>
+        </div>
+        <div class="traffic-tile is-tx">
+          <span>实时上传 ↑</span>
+          <strong>${tr.txRate != null ? formatRate(tr.txRate) : '—'}</strong>
+          <small>${tr.txRate != null ? formatMbps(tr.txRate) : '等待上报'}</small>
+        </div>
+        <div class="traffic-tile">
+          <span>今日流量</span>
+          <strong>${todayTotal > 0 ? formatBytes(todayTotal) : '0 B'}</strong>
+          <small>↓ ${formatBytes(tr.todayRx)} · ↑ ${formatBytes(tr.todayTx)}</small>
+        </div>
+        <div class="traffic-tile">
+          <span>30 天流量</span>
+          <strong>${monthTotal > 0 ? formatBytes(monthTotal) : '0 B'}</strong>
+          <small>↓ ${formatBytes(tr.monthRx)} · ↑ ${formatBytes(tr.monthTx)}</small>
+        </div>
+      </div>
+      ${hourly.length ? `
+      <div class="traffic-chart">
+        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="24 小时流量趋势">
+          <line class="isp-grid" x1="0" y1="${padY}" x2="${width}" y2="${padY}" />
+          <line class="isp-grid" x1="0" y1="${padY + plotH / 2}" x2="${width}" y2="${padY + plotH / 2}" />
+          <line class="isp-grid" x1="0" y1="${padY + plotH}" x2="${width}" y2="${padY + plotH}" />
+          ${rxPath ? `<path class="traffic-line is-rx" d="${rxPath}" />` : ''}
+          ${txPath ? `<path class="traffic-line is-tx" d="${txPath}" />` : ''}
+        </svg>
+      </div>
+      <div class="chart-legend traffic-legend">
+        <span><i style="background:#4f9dff"></i>下载速率 (RX)</span>
+        <span><i style="background:#3ee0a4"></i>上传速率 (TX)</span>
+        <span>24h ${peakText}</span>
+      </div>` : ''}
+    </section>`;
 }
 
 function thirdStat(target) {
@@ -781,6 +890,16 @@ function renderInfoPanel(overview) {
     : (state.auth?.required ? '需要登录' : '访客');
   els.infoSync.textContent = formatRelative(overview.summary.lastUpdated);
   els.infoVersion.textContent = `v${overview.version || '1.2.0'}`;
+  const tr = overview.summary.traffic;
+  const rateEl = $('#info-traffic-rate');
+  if (rateEl) {
+    rateEl.textContent = tr ? `↓ ${formatRate(tr.rxRate)} / ↑ ${formatRate(tr.txRate)}` : '—';
+  }
+  const todayEl = $('#info-traffic-today');
+  if (todayEl) {
+    const total = tr ? (tr.todayRx || 0) + (tr.todayTx || 0) : 0;
+    todayEl.textContent = tr ? (total > 0 ? formatBytes(total) : '0 B') : '—';
+  }
 }
 
 // ------------------------------------------------------------------ drawer
@@ -982,6 +1101,7 @@ function renderDrawer(detail, preserveScroll = true) {
         </div>
       </section>
 
+      ${target.type === 'agent' ? trafficDrawerSection(detail) : ''}
       ${target.type === 'agent' ? metricsSection : tlsSection}
       ${ispDrawerSection(detail)}
       ${servicesSection}
