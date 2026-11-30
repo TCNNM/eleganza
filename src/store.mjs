@@ -56,7 +56,7 @@ const ISP_HISTORY_SIZE = 90;
 
 // Agent version that this panel can update agents to. Keep in sync with
 // agent/eleganza-agent.sh.
-export const LATEST_AGENT_VERSION = '1.3.5';
+export const LATEST_AGENT_VERSION = '1.3.6';
 
 function normalizeIsp(raw, now) {
   if (!Array.isArray(raw) && (!raw || typeof raw !== 'object')) return null;
@@ -433,6 +433,12 @@ export class Store {
         todayTx: Number.isFinite(Number(net.todayTx)) && Number(net.todayTx) >= 0 ? Math.round(Number(net.todayTx)) : null,
         monthRx: Number.isFinite(Number(net.monthRx)) && Number(net.monthRx) >= 0 ? Math.round(Number(net.monthRx)) : null,
         monthTx: Number.isFinite(Number(net.monthTx)) && Number(net.monthTx) >= 0 ? Math.round(Number(net.monthTx)) : null,
+        resetDay: (net.resetDay != null && Number.isInteger(Number(net.resetDay)) && Number(net.resetDay) >= 1 && Number(net.resetDay) <= 31)
+          ? Number(net.resetDay)
+          : null,
+        nextResetAt: (net.nextResetAt != null && Number.isFinite(Number(net.nextResetAt)) && Number(net.nextResetAt) > 0)
+          ? Math.round(Number(net.nextResetAt))
+          : null,
       },
     };
     state.metrics = metrics;
@@ -592,13 +598,15 @@ export class Store {
     const finalMonthRx = useVnstat && net?.monthRx != null ? net.monthRx : Math.max(monthRx, net?.monthRx || 0);
     const finalMonthTx = useVnstat && net?.monthTx != null ? net.monthTx : Math.max(monthTx, net?.monthTx || 0);
 
-    const resetDay = state.target.trafficResetDay || 1;
+    const resetDay = state.target.trafficResetDay || net?.resetDay || 1;
     const dNow = new Date(now);
     const makeReset = (year, month, day) => {
       const last = new Date(year, month + 1, 0).getDate();
       return new Date(year, month, Math.min(day, last), 0, 0, 0, 0).getTime();
     };
-    let nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth(), resetDay);
+    let nextResetAt = (!state.target.trafficResetDay && net?.nextResetAt && net.nextResetAt > now)
+      ? net.nextResetAt
+      : makeReset(dNow.getFullYear(), dNow.getMonth(), resetDay);
     if (nextResetAt <= now) {
       nextResetAt = makeReset(dNow.getFullYear(), dNow.getMonth() + 1, resetDay);
     }
