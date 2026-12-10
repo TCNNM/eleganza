@@ -67,11 +67,13 @@
       <button id="refresh-button" class="icon-button" type="button" aria-label="立即刷新" title="立即刷新">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <a href="/" class="account-trigger" id="account-chip" title="返回总览查看账号">
+      <button id="account-button" class="account-trigger" type="button" aria-label="账号" aria-expanded="false" aria-controls="account-popover" title="账号">
         <span class="account-avatar" id="account-avatar" aria-hidden="true">?</span>
-      </a>
+      </button>
     </div>
   </header>
+
+  <div class="popover account-popover" id="account-popover" hidden></div>
 
   <main class="shell proxy-shell">
     <section class="proxy-header">
@@ -88,8 +90,8 @@
 
     <section class="proxy-gate" id="auth-gate" hidden>
       <h2>需要管理员权限</h2>
-      <p>节点配置与订阅管理仅对管理员开放。请先在总览页登录管理员账号后再访问此页面。</p>
-      <a class="button primary" href="/">前往总览页登录</a>
+      <p>节点配置与订阅管理仅对管理员开放。请先登录管理员账号。</p>
+      <button class="button primary" type="button" id="btn-gate-login">立即登录</button>
     </section>
 
     <div id="proxy-workspace" hidden>
@@ -169,6 +171,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/nodes.js?v=20261210a"></script>
+  <script type="module" src="/nodes.js?v=20261210b"></script>
 </body>
 </html>
