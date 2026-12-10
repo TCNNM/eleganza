@@ -157,7 +157,9 @@ function renderServerBar() {
 
   els.serverBar.innerHTML = state.servers.map((srv) => {
     const st = syncLabel(srv.deploy);
-    const cores = [
+    const roleChips = [
+      srv.deploy?.landingCount ? `<span class="core-chip">落地 ${srv.deploy.landingCount}</span>` : '',
+      srv.deploy?.relayCount ? `<span class="core-chip is-relay">中转 ${srv.deploy.relayCount}</span>` : '',
       srv.deploy?.xrayActive ? '<span class="core-chip is-on">Xray 运行中</span>' : '',
       srv.deploy?.hysteria2Active ? '<span class="core-chip is-on">Hysteria2 运行中</span>' : '',
     ].filter(Boolean).join('');
@@ -171,7 +173,7 @@ function renderServerBar() {
           <strong>${esc(srv.name)}</strong>
           <span class="mono-muted">${esc(srv.ip || '—')}</span>
           <span class="proxy-sync-pill ${st.cls}" title="${esc(srv.deploy?.message || '')}">${st.text}</span>
-          ${cores}${verWarn}
+          ${roleChips}${verWarn}
         </div>
         <button class="mini-btn" type="button" data-sync-server="${esc(srv.id)}">强制重新下发</button>
       </div>`;
@@ -181,14 +183,23 @@ function renderServerBar() {
 function renderNodes() {
   const list = state.nodes.filter((node) => {
     if (state.protoFilter !== 'all' && node.protocol !== state.protoFilter) return false;
-    if (state.serverFilter && node.targetId !== state.serverFilter) return false;
+    if (state.serverFilter && node.targetId !== state.serverFilter && node.relayTargetId !== state.serverFilter) return false;
     return true;
   });
 
   els.nodesEmpty.hidden = list.length > 0;
   els.nodesGrid.innerHTML = list.map((node) => {
-    const srv = state.servers.find((s) => s.id === node.targetId);
-    const sync = syncLabel(srv?.deploy);
+    const landingSrv = state.servers.find((s) => s.id === node.targetId);
+    const relaySrv = node.relayTargetId ? state.servers.find((s) => s.id === node.relayTargetId) : null;
+    const landingSync = syncLabel(landingSrv?.deploy);
+    const relaySync = relaySrv ? syncLabel(relaySrv.deploy) : null;
+    const combinedSync = !relaySync
+      ? landingSync
+      : (landingSrv?.deploy?.status === 'error' || relaySrv?.deploy?.status === 'error'
+        ? { cls: 'is-error', text: '部署异常' }
+        : (landingSrv?.deploy?.status === 'synced' && relaySrv?.deploy?.status === 'synced'
+          ? { cls: 'is-synced', text: '中转+落地已同步' }
+          : { cls: 'is-pending', text: '待双端下发' }));
     const protoTitle = node.protocol === 'vless'
       ? `VLESS · ${(node.security || 'none').toUpperCase()} · ${(node.network || 'raw').toUpperCase()}`
       : `HYSTERIA2${node.obfs === 'salamander' ? ' · SALAMANDER' : ''}`;
@@ -201,22 +212,32 @@ function renderNodes() {
       ].filter(Boolean).join(' · ')
       : [
         node.sni ? `SNI ${node.sni}` : '',
-        node.portHopping ? `跳跃 ${node.portHopping}` : '',
+        !node.isRelay && node.portHopping ? `跳跃 ${node.portHopping}` : '',
         `${node.upMbps}/${node.downMbps} Mbps`,
       ].filter(Boolean).join(' · ');
+
+    const entryPort = node.resolvedPort || node.port;
+    const routeHtml = node.isRelay
+      ? `<div><span>转发链路</span><b>${esc(node.relayServerName)} <em style="color:var(--accent);font-style:normal">→</em> ${esc(node.serverName)}</b></div>
+         <div><span>中转入口</span><b class="mono">${esc(node.resolvedHost)}:${entryPort}</b></div>
+         <div><span>落地出口</span><b class="mono">${esc(node.landingHost || node.resolvedHost)}:${node.port}</b></div>`
+      : `<div><span>落地机</span><b>${esc(node.serverName)}</b></div>
+         <div><span>连接地址</span><b class="mono">${esc(node.resolvedHost)}:${entryPort}</b></div>`;
 
     return `
       <article class="proxy-card ${node.enabled ? '' : 'is-disabled'}" data-node-id="${esc(node.id)}">
         <header class="proxy-card-head">
           <div class="proxy-card-title">
-            <span class="proxy-proto-badge is-${node.protocol}">${esc(protoTitle)}</span>
+            <div class="proxy-card-badges">
+              <span class="proxy-proto-badge is-${node.protocol}">${esc(protoTitle)}</span>
+              ${node.isRelay ? '<span class="proxy-proto-badge is-relay">中转</span>' : ''}
+            </div>
             <h3>${esc(node.name)}</h3>
           </div>
-          <span class="proxy-sync-pill ${node.enabled ? sync.cls : ''}">${node.enabled ? sync.text : '已停用'}</span>
+          <span class="proxy-sync-pill ${node.enabled ? combinedSync.cls : ''}">${node.enabled ? combinedSync.text : '已停用'}</span>
         </header>
         <div class="proxy-card-meta">
-          <div><span>所属服务器</span><b>${esc(node.serverName)}</b></div>
-          <div><span>连接地址</span><b class="mono">${esc(node.resolvedHost)}:${node.port}</b></div>
+          ${routeHtml}
           <div><span>参数</span><b class="mono">${esc(details || '默认')}</b></div>
         </div>
         <footer class="proxy-card-actions">
@@ -296,40 +317,65 @@ async function openNodeDialog(existing = null) {
   const proto = existing?.protocol || 'vless';
   const defaultServer = existing?.targetId || state.serverFilter || state.servers[0]?.id || '';
 
+  const currentRelay = existing?.relayTargetId || '';
+
   openDialog({
     kicker: existing ? 'EDIT PROXY NODE' : 'NEW PROXY NODE',
-    title: existing ? `编辑节点 · ${existing.name}` : '新建代理节点（自动下发部署）',
-    subtitle: '保存后，对应服务器的 Eleganza Agent 将在下一轮心跳自动安装内核并应用配置。',
+    title: existing ? `编辑节点 · ${existing.name}` : '新建代理节点（支持中转 + 落地）',
+    subtitle: '选择落地机（出口）与可选的中转机（入口），保存后双端 Agent 将自动下发配置并运行。',
     body: `
       <form id="proxy-node-form" class="modal-form" novalidate>
         <div class="form-field-row">
           <div class="form-field">
-            <label for="pn-server">所属服务器</label>
+            <label for="pn-server">落地机（出口服务器）</label>
             <select id="pn-server" name="targetId" required>
               ${state.servers.map((s) => `<option value="${esc(s.id)}" ${s.id === defaultServer ? 'selected' : ''}>${esc(s.name)} (${esc(s.ip || '未知 IP')})</option>`).join('')}
             </select>
           </div>
           <div class="form-field">
-            <label for="pn-proto">代理协议</label>
+            <label for="pn-relay">中转机（入口，可选）</label>
+            <select id="pn-relay" name="relayTargetId">
+              <option value="">直连（不启用中转）</option>
+              ${state.servers.map((s) => `<option value="${esc(s.id)}" ${s.id === currentRelay ? 'selected' : ''}>${esc(s.name)} (${esc(s.ip || '未知 IP')})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div id="relay-fields" class="proxy-relay-box" ${currentRelay ? '' : 'hidden'}>
+          <div class="form-field-row">
+            <div class="form-field">
+              <label for="pn-relay-port">中转机监听端口</label>
+              <input id="pn-relay-port" name="relayPort" type="number" min="1" max="65535" placeholder="留空则同落地端口" value="${esc(existing?.relayPort ? String(existing.relayPort) : '')}" />
+            </div>
+            <div class="form-field">
+              <label for="pn-relay-host">中转入口域名 / IP（留空用中转机公网 IP）</label>
+              <input id="pn-relay-host" name="relayHost" type="text" placeholder="例如 relay.example.com" value="${esc(existing?.relayHost || '')}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field-row">
+          <div class="form-field">
+            <label for="pn-proto">代理协议（部署于落地机）</label>
             <select id="pn-proto" name="protocol">
               <option value="vless" ${proto === 'vless' ? 'selected' : ''}>VLESS (Xray-core)</option>
               <option value="hysteria2" ${proto === 'hysteria2' ? 'selected' : ''}>Hysteria2 (QUIC)</option>
             </select>
           </div>
+          <div class="form-field">
+            <label for="pn-port">落地机监听端口</label>
+            <input id="pn-port" name="port" type="number" min="1" max="65535" required value="${esc(String(existing?.port || (proto === 'hysteria2' ? 8443 : 443)))}" />
+          </div>
         </div>
         <div class="form-field-row">
           <div class="form-field">
             <label for="pn-name">节点名称</label>
-            <input id="pn-name" name="name" type="text" required placeholder="例如 HK-VLESS-REALITY" value="${esc(existing?.name || '')}" />
+            <input id="pn-name" name="name" type="text" required placeholder="例如 深圳中转→日本落地" value="${esc(existing?.name || '')}" />
           </div>
           <div class="form-field">
-            <label for="pn-port">监听端口</label>
-            <input id="pn-port" name="port" type="number" min="1" max="65535" required value="${esc(String(existing?.port || (proto === 'hysteria2' ? 8443 : 443)))}" />
+            <label for="pn-host">落地机域名 / IP（留空自动取落地机 IP）</label>
+            <input id="pn-host" name="host" type="text" placeholder="例如 jp.example.com" value="${esc(existing?.host || '')}" />
           </div>
-        </div>
-        <div class="form-field">
-          <label for="pn-host">自定义连接域名 / IP（留空则自动使用服务器公网 IP）</label>
-          <input id="pn-host" name="host" type="text" placeholder="例如 hk.example.com" value="${esc(existing?.host || '')}" />
         </div>
 
         <div id="vless-fields" ${proto === 'vless' ? '' : 'hidden'}>
@@ -425,7 +471,7 @@ async function openNodeDialog(existing = null) {
           </div>
           <div class="form-field-row">
             <div class="form-field">
-              <label for="hy-hop">UDP 端口跳跃（可选，如 20000-40000）</label>
+              <label for="hy-hop">UDP 端口跳跃（仅直连生效，如 20000-40000）</label>
               <input id="hy-hop" name="portHopping" type="text" placeholder="留空表示关闭" value="${esc(existing?.portHopping || '')}" />
             </div>
             <div class="form-field">
@@ -469,6 +515,8 @@ async function openNodeDialog(existing = null) {
 
   const form = $('#proxy-node-form', els.dialogBody);
   const protoSel = $('#pn-proto', form);
+  const relaySel = $('#pn-relay', form);
+  const relayBox = $('#relay-fields', form);
   const vlessBox = $('#vless-fields', form);
   const hy2Box = $('#hy2-fields', form);
   const portInput = $('#pn-port', form);
@@ -478,6 +526,10 @@ async function openNodeDialog(existing = null) {
     vlessBox.hidden = !isVless;
     hy2Box.hidden = isVless;
     if (!existing) portInput.value = isVless ? '443' : '8443';
+  });
+
+  relaySel.addEventListener('change', () => {
+    relayBox.hidden = !relaySel.value;
   });
 
   $('#btn-regen-keys', form)?.addEventListener('click', async () => {
@@ -493,8 +545,18 @@ async function openNodeDialog(existing = null) {
     event.preventDefault();
     const fd = new FormData(form);
     const selectedProto = String(fd.get('protocol') || 'vless');
+    const targetId = String(fd.get('targetId') || '');
+    const relayTargetId = String(fd.get('relayTargetId') || '').trim();
+    if (relayTargetId && relayTargetId === targetId) {
+      dialogError(form, '中转机与落地机不能是同一台服务器');
+      return;
+    }
+    const relayPortRaw = String(fd.get('relayPort') || '').trim();
     const payload = {
-      targetId: String(fd.get('targetId') || ''),
+      targetId,
+      relayTargetId,
+      relayPort: relayTargetId ? (relayPortRaw ? Number(relayPortRaw) : Number(fd.get('port'))) : null,
+      relayHost: relayTargetId ? String(fd.get('relayHost') || '').trim() : '',
       protocol: selectedProto,
       name: String(fd.get('name') || '').trim(),
       port: Number(fd.get('port')),
@@ -530,13 +592,13 @@ async function openNodeDialog(existing = null) {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
-        toast('节点配置已更新，等待 Agent 自动同步');
+        toast(relayTargetId ? '节点已更新，中转机与落地机 Agent 将自动同步' : '节点配置已更新，等待 Agent 自动同步');
       } else {
         await api('/api/admin/proxies', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        toast('节点已创建，Agent 将自动安装并部署');
+        toast(relayTargetId ? '中转节点已创建，中转机与落地机 Agent 将自动部署' : '节点已创建，Agent 将自动安装并部署');
       }
       closeDialog();
       await loadData();
