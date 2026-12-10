@@ -17,6 +17,9 @@ const els = {
   clockDate: $('#clock-date'),
   clock: $('#clock'),
   avatar: $('#account-avatar'),
+  accountButton: $('#account-button'),
+  accountPopover: $('#account-popover'),
+  btnGateLogin: $('#btn-gate-login'),
   refresh: $('#refresh-button'),
   adminActions: $('#admin-actions'),
   authGate: $('#auth-gate'),
@@ -627,14 +630,163 @@ async function loadData() {
   renderSubscriptions();
 }
 
+function closeAccountPopover() {
+  if (!els.accountPopover) return;
+  els.accountPopover.hidden = true;
+  els.accountButton?.setAttribute('aria-expanded', 'false');
+}
+
+function renderAccountPopover() {
+  const user = state.auth?.user;
+  if (user) {
+    const roleLabel = user.role === 'admin' ? '管理员' : '成员';
+    els.accountPopover.innerHTML = `
+      <div class="account-summary">
+        <span class="account-avatar big">${esc((user.displayName || user.username || 'U').slice(0, 1).toUpperCase())}</span>
+        <div>
+          <strong>${esc(user.displayName || user.username)}</strong>
+          <span>@${esc(user.username)} · ${roleLabel}</span>
+        </div>
+      </div>
+      <div class="popover-menu">
+        <a class="menu-item" href="/">返回总览与账号设置</a>
+        <button class="menu-item is-danger" type="button" data-account-action="logout">退出登录</button>
+      </div>`;
+  } else {
+    const setupRequired = state.auth?.setupRequired;
+    els.accountPopover.innerHTML = `
+      <div class="account-summary">
+        <span class="account-avatar big">?</span>
+        <div>
+          <strong>未登录</strong>
+          <span>${setupRequired ? '尚未初始化管理员' : '请登录管理员账号'}</span>
+        </div>
+      </div>
+      <div class="popover-menu">
+        <button class="menu-item" type="button" data-account-action="${setupRequired ? 'setup' : 'login'}">${setupRequired ? '初始化管理员' : '登录账号'}</button>
+      </div>`;
+  }
+}
+
+function openLoginDialog(mode = 'login') {
+  closeAccountPopover();
+  const isSetup = mode === 'setup';
+  openDialog({
+    kicker: isSetup ? 'INITIAL SETUP' : 'SIGN IN',
+    title: isSetup ? '初始化管理员账号' : '登录管理员账号',
+    subtitle: isSetup ? '创建首个管理员账号后即可管理服务器与代理节点。' : '输入您的账号和密码，登录成功后将留在当前页面。',
+    body: `
+      <form id="nodes-auth-form" class="modal-form" novalidate>
+        ${isSetup ? `
+        <div class="form-field">
+          <label for="na-token">初始化令牌（查看服务器启动日志）</label>
+          <input id="na-token" name="token" type="text" required autocomplete="off" />
+        </div>` : ''}
+        <div class="form-field">
+          <label for="na-user">用户名</label>
+          <input id="na-user" name="username" type="text" required autocomplete="username" />
+        </div>
+        <div class="form-field">
+          <label for="na-pass">密码</label>
+          <input id="na-pass" name="password" type="password" required autocomplete="${isSetup ? 'new-password' : 'current-password'}" />
+        </div>
+        <div class="dialog-actions">
+          <button class="button primary" type="submit">${isSetup ? '创建并登录' : '登录'}</button>
+        </div>
+      </form>`,
+  });
+  const form = $('#nodes-auth-form', els.dialogBody);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const fd = new FormData(form);
+    const payload = {
+      username: String(fd.get('username') || '').trim(),
+      password: String(fd.get('password') || ''),
+    };
+    if (isSetup) payload.token = String(fd.get('token') || '').trim();
+    try {
+      await api(isSetup ? '/api/auth/setup' : '/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      closeDialog();
+      toast('登录成功');
+      await refreshAuthAndWorkspace();
+    } catch (error) {
+      dialogError(form, error.message);
+    }
+  });
+}
+
+async function handleLogout() {
+  closeAccountPopover();
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+    toast('已退出登录');
+    await refreshAuthAndWorkspace();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function refreshAuthAndWorkspace() {
+  const auth = await api('/api/auth/status');
+  state.auth = auth;
+  if (auth.user) {
+    els.avatar.textContent = (auth.user.displayName || auth.user.username || 'U').slice(0, 1).toUpperCase();
+  } else {
+    els.avatar.textContent = '?';
+  }
+  if (auth.user?.role !== 'admin') {
+    els.adminActions.hidden = true;
+    els.workspace.hidden = true;
+    els.authGate.hidden = false;
+    return;
+  }
+  els.authGate.hidden = true;
+  els.adminActions.hidden = false;
+  els.workspace.hidden = false;
+  await loadData();
+}
+
 function bindEvents() {
   els.refresh.addEventListener('click', () => loadData().then(() => toast('已刷新')));
   els.btnNewNode.addEventListener('click', () => openNodeDialog(null));
   els.btnNewSub.addEventListener('click', () => openSubDialog(null));
+  els.btnGateLogin?.addEventListener('click', () => openLoginDialog(state.auth?.setupRequired ? 'setup' : 'login'));
+
+  els.accountButton?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const willOpen = els.accountPopover.hidden;
+    if (willOpen) {
+      renderAccountPopover();
+      els.accountPopover.hidden = false;
+      els.accountButton.setAttribute('aria-expanded', 'true');
+    } else {
+      closeAccountPopover();
+    }
+  });
+
+  els.accountPopover?.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-account-action]');
+    if (!btn) return;
+    const action = btn.dataset.accountAction;
+    if (action === 'logout') handleLogout();
+    else if (action === 'login' || action === 'setup') openLoginDialog(action);
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!els.accountPopover.hidden && !els.accountPopover.contains(event.target) && !els.accountButton.contains(event.target)) {
+      closeAccountPopover();
+    }
+  });
 
   $$('[data-dialog-close]').forEach((el) => el.addEventListener('click', closeDialog));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !els.dialogModal.hidden) closeDialog();
+    if (e.key === 'Escape') {
+      if (!els.dialogModal.hidden) closeDialog();
+      closeAccountPopover();
+    }
   });
 
   $$('.proxy-tab').forEach((btn) => {
@@ -776,20 +928,11 @@ async function init() {
   bindEvents();
 
   try {
-    const auth = await api('/api/auth/status');
-    state.auth = auth;
-    if (auth.user) {
-      els.avatar.textContent = (auth.user.displayName || auth.user.username || 'U').slice(0, 1).toUpperCase();
-    }
-    if (auth.user?.role !== 'admin') {
-      els.authGate.hidden = false;
-      return;
-    }
-    els.adminActions.hidden = false;
-    els.workspace.hidden = false;
-    await loadData();
-    setInterval(() => loadData().catch(() => {}), 30_000);
-  } catch (error) {
+    await refreshAuthAndWorkspace();
+    setInterval(() => {
+      if (state.auth?.user?.role === 'admin') loadData().catch(() => {});
+    }, 30_000);
+  } catch {
     els.authGate.hidden = false;
   }
 }
