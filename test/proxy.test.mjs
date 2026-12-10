@@ -124,3 +124,58 @@ test('renderQrSvg generates valid SVG for long VLESS REALITY link', () => {
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.match(svg, /<path d="M/);
 });
+
+test('Relay + Landing node generates dokodemo-door on relay and routes client links to relay entry', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'eleganza-relay-'));
+  try {
+    const ps = new ProxyStore({ dataDir: dir });
+    await ps.load();
+
+    // Same server as relay and landing must be rejected
+    await assert.rejects(
+      () => ps.createNode({ targetId: 'jp-1', relayTargetId: 'jp-1', name: 'Bad', protocol: 'vless', port: 443 }),
+      /不能是同一台服务器/,
+    );
+
+    const relayed = await ps.createNode({
+      targetId: 'jp-1',
+      relayTargetId: 'sz-1',
+      relayPort: 10443,
+      relayHost: 'sz.example.com',
+      name: 'SZ->JP-VLESS',
+      protocol: 'vless',
+      port: 443,
+      security: 'reality',
+      sni: 'www.microsoft.com',
+    });
+    assert.equal(relayed.relayTargetId, 'sz-1');
+    assert.equal(relayed.relayPort, 10443);
+
+    const resolveLandingHost = (node) => (node.targetId === 'jp-1' ? '203.0.113.99' : '127.0.0.1');
+    const relayManifest = buildAgentManifest(ps, 'sz-1', resolveLandingHost);
+    assert.match(relayManifest, /XRAY_ENABLED=1/);
+    const b64 = /^XRAY_CONFIG_B64=(.+)$/m.exec(relayManifest)[1];
+    const relayXray = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+    assert.equal(relayXray.inbounds.length, 1);
+    assert.equal(relayXray.inbounds[0].protocol, 'dokodemo-door');
+    assert.equal(relayXray.inbounds[0].port, 10443);
+    assert.equal(relayXray.inbounds[0].settings.address, '203.0.113.99');
+    assert.equal(relayXray.inbounds[0].settings.port, 443);
+
+    // Client share link, Clash, sing-box must point to relay entry sz.example.com:10443
+    const link = buildShareLink(relayed, 'sz.example.com', 10443);
+    assert.match(link, /@sz\.example\.com:10443\?/);
+
+    const items = [{ node: relayed, host: 'sz.example.com', port: 10443, link, server: { name: 'JP', status: 'online' }, relayServer: { name: 'SZ', status: 'online' } }];
+    const clash = buildClashYaml(items, 'RelaySub');
+    assert.match(clash, /server: "sz\.example\.com"/);
+    assert.match(clash, /port: 10443/);
+
+    const sb = JSON.parse(buildSingBoxJson(items));
+    const vlessOut = sb.outbounds.find((o) => o.type === 'vless');
+    assert.equal(vlessOut.server, 'sz.example.com');
+    assert.equal(vlessOut.server_port, 10443);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

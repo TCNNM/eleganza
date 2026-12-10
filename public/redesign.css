@@ -3302,3 +3302,24 @@ body[data-page="nodes"] .proxy-shell {
   color: var(--text-3);
 }
 
+.proxy-card-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.proxy-proto-badge.is-relay,
+.core-chip.is-relay {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
+.proxy-relay-box {
+  padding: 10px 12px;
+  border: 1px dashed rgba(245, 158, 11, 0.4);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.05);
+}
+

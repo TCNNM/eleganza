@@ -15,6 +15,7 @@ import {
   buildSingBoxJson,
   generateKeyBundle,
   renderSubscriptionPage,
+  resolveNodeEndpoint,
   resolveNodeHost,
 } from './proxy.mjs';
 import { renderQrSvg } from './qr.mjs';
@@ -598,18 +599,32 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
     return `${proto}://${host}`;
   }
 
-  function enrichProxyNode(node) {
+  function resolveLandingHost(node) {
     const state = store.targets.get(node.targetId);
-    const serverSummary = state ? store.targetSummary(state) : null;
-    const resolvedHost = resolveNodeHost(node, serverSummary);
-    const link = buildShareLink(node, resolvedHost);
+    const summary = state ? store.targetSummary(state) : null;
+    return resolveNodeHost(node, summary);
+  }
+
+  function enrichProxyNode(node) {
+    const landingState = store.targets.get(node.targetId);
+    const landingSummary = landingState ? store.targetSummary(landingState) : null;
+    const relayState = node.relayTargetId ? store.targets.get(node.relayTargetId) : null;
+    const relaySummary = relayState ? store.targetSummary(relayState) : null;
+    const ep = resolveNodeEndpoint(node, landingSummary, relaySummary);
+    const link = buildShareLink(node, ep.host, ep.port);
     return {
       ...node,
-      resolvedHost,
+      resolvedHost: ep.host,
+      resolvedPort: ep.port,
+      landingHost: ep.landingHost,
+      landingPort: ep.landingPort,
+      isRelay: ep.isRelay,
       link,
-      serverName: serverSummary?.name || node.targetId,
-      serverCountry: serverSummary?.country || '',
-      serverStatus: serverSummary?.status || 'offline',
+      serverName: landingSummary?.name || node.targetId,
+      serverCountry: landingSummary?.country || '',
+      serverStatus: landingSummary?.status || 'offline',
+      relayServerName: relaySummary?.name || node.relayTargetId || '',
+      relayServerStatus: relaySummary?.status || '',
     };
   }
 
@@ -629,12 +644,12 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
     const agent = store.recordAgent(target.id, report, receivedAt);
     const agentState = store.targets.get(target.id);
     if (report.proxy && typeof report.proxy === 'object') {
-      proxies.recordAgentStatus(target.id, report.proxy, receivedAt);
+      proxies.recordAgentStatus(target.id, report.proxy, receivedAt, resolveLandingHost);
       proxies.save().catch(() => {});
     }
     const reportedProxyRev = String(report.proxy?.revision || '');
-    const proxyRevision = proxies.revisionForTarget(target.id);
-    const proxySync = proxies.needsSync(target.id, reportedProxyRev);
+    const proxyRevision = proxies.revisionForTarget(target.id, resolveLandingHost);
+    const proxySync = proxies.needsSync(target.id, reportedProxyRev, resolveLandingHost);
     return sendJson(req, res, 200, {
       ok: true,
       node: { id: target.id, name: target.name },
@@ -650,7 +665,7 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
   async function handleAgentProxyBundle(req, res) {
     const target = authenticateAgent(req, res);
     if (!target) return;
-    const manifest = buildAgentManifest(proxies, target.id);
+    const manifest = buildAgentManifest(proxies, target.id, resolveLandingHost);
     return send(res, 200, manifest, {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -666,7 +681,7 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
     } catch (error) {
       return sendJson(req, res, error.statusCode || 400, { error: error.message });
     }
-    const entry = proxies.recordAgentStatus(target.id, body || {}, Date.now());
+    const entry = proxies.recordAgentStatus(target.id, body || {}, Date.now(), resolveLandingHost);
     await proxies.save();
     return sendJson(req, res, 200, { ok: true, deploy: entry });
   }
@@ -682,7 +697,7 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
     if (syncMatch && method === 'POST') {
       const targetId = syncMatch[1];
       if (!store.targets.has(targetId)) return sendJson(req, res, 404, { error: '服务器不存在' });
-      const revision = proxies.forceSync(targetId);
+      const revision = proxies.forceSync(targetId, resolveLandingHost);
       return sendJson(req, res, 200, { ok: true, targetId, revision });
     }
 
@@ -700,7 +715,7 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
               status: summary.status,
               ip: summary.agent?.publicIp || '',
               agentVersion: summary.agent?.version || '',
-              deploy: proxies.targetDeploySummary(s.target.id),
+              deploy: proxies.targetDeploySummary(s.target.id, resolveLandingHost),
             };
           });
         return sendJson(req, res, 200, { nodes, servers });
@@ -713,11 +728,15 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
           return sendJson(req, res, error.statusCode || 400, { error: error.message });
         }
         if (!store.targets.has(String(body?.targetId || ''))) {
-          return sendJson(req, res, 400, { error: '所属服务器不存在' });
+          return sendJson(req, res, 400, { error: '落地机服务器不存在' });
+        }
+        const relayId = String(body?.relayTargetId || '').trim();
+        if (relayId && !store.targets.has(relayId)) {
+          return sendJson(req, res, 400, { error: '中转机服务器不存在' });
         }
         try {
           const node = await proxies.createNode(body);
-          log.info?.(`[Eleganza] 管理员 ${user.username} 创建代理节点 ${node.name} (${node.protocol}) -> ${node.targetId}`);
+          log.info?.(`[Eleganza] 管理员 ${user.username} 创建代理节点 ${node.name} (${node.protocol}) -> ${node.relayTargetId ? `${node.relayTargetId} -> ` : ''}${node.targetId}`);
           return sendJson(req, res, 201, { ok: true, node: enrichProxyNode(node) });
         } catch (error) {
           return sendJson(req, res, 400, { error: error.message });
@@ -739,7 +758,11 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
         return sendJson(req, res, error.statusCode || 400, { error: error.message });
       }
       if (body?.targetId && !store.targets.has(String(body.targetId))) {
-        return sendJson(req, res, 400, { error: '所属服务器不存在' });
+        return sendJson(req, res, 400, { error: '落地机服务器不存在' });
+      }
+      const relayId = String(body?.relayTargetId || '').trim();
+      if (relayId && !store.targets.has(relayId)) {
+        return sendJson(req, res, 400, { error: '中转机服务器不存在' });
       }
       try {
         const updated = await proxies.updateNode(id, body);
@@ -859,10 +882,12 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
     let allHaveLimit = selected.length > 0;
 
     const items = selected.map((node) => {
-      const state = store.targets.get(node.targetId);
-      const server = state ? store.targetSummary(state) : null;
-      const host = resolveNodeHost(node, server);
-      const link = buildShareLink(node, host);
+      const landingState = store.targets.get(node.targetId);
+      const server = landingState ? store.targetSummary(landingState) : null;
+      const relayState = node.relayTargetId ? store.targets.get(node.relayTargetId) : null;
+      const relayServer = relayState ? store.targetSummary(relayState) : null;
+      const ep = resolveNodeEndpoint(node, server, relayServer);
+      const link = buildShareLink(node, ep.host, ep.port);
       if (server && !seenServers.has(node.targetId)) {
         seenServers.add(node.targetId);
         const tr = server.traffic;
@@ -876,7 +901,7 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
           allHaveLimit = false;
         }
       }
-      return { node, host, link, server };
+      return { node, host: ep.host, port: ep.port, link, server, relayServer };
     });
 
     let expireUnix = 0;
@@ -1089,8 +1114,8 @@ export function createEleganzaServer({ config, store, accounts, proxies: injecte
         if (!detail) return sendJson(req, res, 404, { error: '节点不存在' });
         const targetProxies = user?.role === 'admin'
           ? {
-            nodes: proxies.listNodes(detailMatch[1]).map(enrichProxyNode),
-            deploy: proxies.targetDeploySummary(detailMatch[1]),
+            nodes: proxies.listNodes().filter((n) => n.targetId === detailMatch[1] || n.relayTargetId === detailMatch[1]).map(enrichProxyNode),
+            deploy: proxies.targetDeploySummary(detailMatch[1], resolveLandingHost),
           }
           : null;
         return sendJson(req, res, 200, targetProxies ? { ...detail, proxies: targetProxies } : detail);

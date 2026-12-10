@@ -54,18 +54,33 @@ function cleanExpiresAt(val) {
 function normalizeNode(raw, existing = null) {
   const protocol = PROTOCOLS.has(raw?.protocol) ? raw.protocol : (existing?.protocol || 'vless');
   const targetId = cleanStr(raw?.targetId ?? existing?.targetId, 80);
-  if (!targetId) throw new Error('请选择所属服务器');
+  if (!targetId) throw new Error('请选择落地机（出口服务器）');
   const name = cleanStr(raw?.name ?? existing?.name, 60);
   if (!name) throw new Error('请填写节点名称');
 
   const port = cleanPort(raw?.port ?? existing?.port, protocol === 'hysteria2' ? 8443 : 443);
   const host = cleanStr(raw?.host ?? existing?.host, 120);
+  const relayTargetId = raw?.relayTargetId !== undefined
+    ? cleanStr(raw.relayTargetId, 80)
+    : cleanStr(existing?.relayTargetId, 80);
+  if (relayTargetId && relayTargetId === targetId) {
+    throw new Error('中转机与落地机不能是同一台服务器');
+  }
+  const relayPort = relayTargetId
+    ? cleanPort(raw?.relayPort ?? existing?.relayPort, port)
+    : null;
+  const relayHost = relayTargetId
+    ? cleanStr(raw?.relayHost ?? existing?.relayHost, 120)
+    : '';
   const enabled = raw?.enabled !== undefined ? Boolean(raw.enabled) : (existing ? existing.enabled !== false : true);
   const now = Date.now();
 
   const base = {
     id: existing?.id || `px_${crypto.randomBytes(6).toString('hex')}`,
     targetId,
+    relayTargetId,
+    relayPort,
+    relayHost,
     name,
     protocol,
     enabled,
@@ -249,11 +264,26 @@ export class ProxyStore {
     return removed;
   }
 
+  listRelayNodes(relayTargetId) {
+    return this.nodes.filter((n) => n.enabled && n.relayTargetId === relayTargetId);
+  }
+
   async removeNodesForTarget(targetId) {
+    let changed = false;
     const before = this.nodes.length;
     this.nodes = this.nodes.filter((n) => n.targetId !== targetId);
+    if (this.nodes.length !== before) changed = true;
+    for (const node of this.nodes) {
+      if (node.relayTargetId === targetId) {
+        node.relayTargetId = '';
+        node.relayPort = null;
+        node.relayHost = '';
+        node.updatedAt = Date.now();
+        changed = true;
+      }
+    }
     this.deployStatus.delete(targetId);
-    if (this.nodes.length !== before) await this.save();
+    if (changed) await this.save();
   }
 
   listSubscriptions() {
@@ -300,32 +330,50 @@ export class ProxyStore {
     return removed;
   }
 
-  revisionForTarget(targetId) {
-    const targetNodes = this.nodes
+  relaySpecsForTarget(targetId, resolveLandingHost = null) {
+    return this.listRelayNodes(targetId)
+      .map((node) => {
+        const targetHost = typeof resolveLandingHost === 'function'
+          ? resolveLandingHost(node)
+          : (node.host || '127.0.0.1');
+        return {
+          id: node.id,
+          relayPort: node.relayPort || node.port,
+          targetHost,
+          targetPort: node.port,
+          network: node.protocol === 'hysteria2' ? 'udp' : 'tcp,udp',
+        };
+      })
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  revisionForTarget(targetId, resolveLandingHost = null) {
+    const landingNodes = this.nodes
       .filter((n) => n.targetId === targetId && n.enabled)
       .sort((a, b) => a.id.localeCompare(b.id));
+    const relaySpecs = this.relaySpecsForTarget(targetId, resolveLandingHost);
     const salt = this.syncSalt.get(targetId) || '';
-    if (!targetNodes.length && !salt) return 'empty';
+    if (!landingNodes.length && !relaySpecs.length && !salt) return 'empty';
     const hash = crypto.createHash('sha256');
-    hash.update(JSON.stringify(targetNodes));
+    hash.update(JSON.stringify({ landingNodes, relaySpecs }));
     if (salt) hash.update(`:${salt}`);
     return hash.digest('hex').slice(0, 16);
   }
 
-  forceSync(targetId) {
+  forceSync(targetId, resolveLandingHost = null) {
     this.syncSalt.set(targetId, String(Date.now()));
-    return this.revisionForTarget(targetId);
+    return this.revisionForTarget(targetId, resolveLandingHost);
   }
 
-  needsSync(targetId, reportedRevision = '') {
-    const desired = this.revisionForTarget(targetId);
+  needsSync(targetId, reportedRevision = '', resolveLandingHost = null) {
+    const desired = this.revisionForTarget(targetId, resolveLandingHost);
     const hasEverManaged = desired !== 'empty' || this.deployStatus.has(targetId) || (reportedRevision && reportedRevision !== 'empty');
     if (!hasEverManaged) return false;
     return desired !== String(reportedRevision || '');
   }
 
-  recordAgentStatus(targetId, report = {}, now = Date.now()) {
-    const desired = this.revisionForTarget(targetId);
+  recordAgentStatus(targetId, report = {}, now = Date.now(), resolveLandingHost = null) {
+    const desired = this.revisionForTarget(targetId, resolveLandingHost);
     const applied = cleanStr(report.revision, 40);
     const statusRaw = cleanStr(report.status, 24);
     const prev = this.deployStatus.get(targetId);
@@ -345,14 +393,18 @@ export class ProxyStore {
     return entry;
   }
 
-  targetDeploySummary(targetId) {
-    const desired = this.revisionForTarget(targetId);
+  targetDeploySummary(targetId, resolveLandingHost = null) {
+    const desired = this.revisionForTarget(targetId, resolveLandingHost);
     const entry = this.deployStatus.get(targetId);
-    const count = this.nodes.filter((n) => n.targetId === targetId && n.enabled).length;
+    const landingCount = this.nodes.filter((n) => n.targetId === targetId && n.enabled).length;
+    const relayCount = this.nodes.filter((n) => n.relayTargetId === targetId && n.enabled).length;
+    const count = landingCount + relayCount;
     if (!entry) {
       return {
         targetId,
         enabledCount: count,
+        landingCount,
+        relayCount,
         desiredRevision: desired,
         appliedRevision: '',
         status: count > 0 ? 'pending' : 'idle',
@@ -368,6 +420,8 @@ export class ProxyStore {
     return {
       targetId,
       enabledCount: count,
+      landingCount,
+      relayCount,
       desiredRevision: desired,
       appliedRevision: entry.appliedRevision,
       status,
@@ -381,7 +435,7 @@ export class ProxyStore {
 
 // ------------------------------------------------------------------ Config builders
 
-export function buildXrayConfig(vlessNodes) {
+export function buildXrayConfig(vlessNodes, relaySpecs = []) {
   const inbounds = vlessNodes.map((node) => {
     const streamSettings = {
       network: node.network === 'raw' ? 'tcp' : node.network,
@@ -443,6 +497,20 @@ export function buildXrayConfig(vlessNodes) {
     };
   });
 
+  for (const spec of relaySpecs) {
+    inbounds.push({
+      tag: `relay-${spec.id}`,
+      listen: '0.0.0.0',
+      port: spec.relayPort,
+      protocol: 'dokodemo-door',
+      settings: {
+        address: spec.targetHost,
+        port: spec.targetPort,
+        network: spec.network || 'tcp,udp',
+      },
+    });
+  }
+
   return {
     log: { loglevel: 'warning' },
     inbounds,
@@ -489,23 +557,25 @@ export function buildHysteria2Config(node) {
 }
 
 // Line-delimited key=value manifest (base64 values) so bash agent parses it with zero jq/python.
-export function buildAgentManifest(proxyStore, targetId) {
-  const revision = proxyStore.revisionForTarget(targetId);
+export function buildAgentManifest(proxyStore, targetId, resolveLandingHost = null) {
+  const revision = proxyStore.revisionForTarget(targetId, resolveLandingHost);
   const enabledNodes = proxyStore.listNodes(targetId).filter((n) => n.enabled);
   const vlessNodes = enabledNodes.filter((n) => n.protocol === 'vless');
   const hy2Nodes = enabledNodes.filter((n) => n.protocol === 'hysteria2');
+  const relaySpecs = proxyStore.relaySpecsForTarget(targetId, resolveLandingHost);
 
   const needsSelfSigned = vlessNodes.some((n) => n.security === 'tls' && (!n.certPath || !n.keyPath))
     || hy2Nodes.some((n) => !n.certPath || !n.keyPath);
+  const xrayEnabled = vlessNodes.length > 0 || relaySpecs.length > 0;
 
   const lines = [
     `REVISION=${revision}`,
     `NEEDS_SELF_SIGNED=${needsSelfSigned ? 1 : 0}`,
-    `XRAY_ENABLED=${vlessNodes.length > 0 ? 1 : 0}`,
+    `XRAY_ENABLED=${xrayEnabled ? 1 : 0}`,
   ];
 
-  if (vlessNodes.length > 0) {
-    const xrayJson = `${JSON.stringify(buildXrayConfig(vlessNodes), null, 2)}\n`;
+  if (xrayEnabled) {
+    const xrayJson = `${JSON.stringify(buildXrayConfig(vlessNodes, relaySpecs), null, 2)}\n`;
     lines.push(`XRAY_CONFIG_B64=${Buffer.from(xrayJson, 'utf8').toString('base64')}`);
   }
 
@@ -524,8 +594,7 @@ export function buildAgentManifest(proxyStore, targetId) {
 
 // ------------------------------------------------------------------ Client exporters
 
-export function resolveNodeHost(node, targetSummary = null) {
-  if (node.host) return node.host;
+export function resolveServerAddress(targetSummary = null) {
   if (targetSummary?.agent?.publicIp) return targetSummary.agent.publicIp;
   if (targetSummary?.agent?.ip) return targetSummary.agent.ip;
   if (targetSummary?.endpoint) {
@@ -534,12 +603,28 @@ export function resolveNodeHost(node, targetSummary = null) {
   return '127.0.0.1';
 }
 
+export function resolveNodeHost(node, targetSummary = null) {
+  if (node.host) return node.host;
+  return resolveServerAddress(targetSummary);
+}
+
+export function resolveNodeEndpoint(node, landingSummary = null, relaySummary = null) {
+  const landingHost = resolveNodeHost(node, landingSummary);
+  if (node.relayTargetId) {
+    const entryHost = node.relayHost || resolveServerAddress(relaySummary);
+    const entryPort = node.relayPort || node.port;
+    return { host: entryHost, port: entryPort, isRelay: true, landingHost, landingPort: node.port };
+  }
+  return { host: landingHost, port: node.port, isRelay: false, landingHost, landingPort: node.port };
+}
+
 function formatHostForUrl(host) {
   return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
 }
 
-export function buildShareLink(node, host) {
+export function buildShareLink(node, host, portOverride = null) {
   const h = formatHostForUrl(host || '127.0.0.1');
+  const p = portOverride || node.port;
   const tag = encodeURIComponent(node.name);
 
   if (node.protocol === 'vless') {
@@ -563,7 +648,7 @@ export function buildShareLink(node, host) {
     } else if (node.network === 'grpc') {
       params.set('serviceName', node.grpcServiceName || 'grpc');
     }
-    return `vless://${encodeURIComponent(node.uuid)}@${h}:${node.port}?${params.toString()}#${tag}`;
+    return `vless://${encodeURIComponent(node.uuid)}@${h}:${p}?${params.toString()}#${tag}`;
   }
 
   // Hysteria2
@@ -574,8 +659,8 @@ export function buildShareLink(node, host) {
     params.set('obfs', 'salamander');
     params.set('obfs-password', node.obfsPassword);
   }
-  if (node.portHopping) params.set('mport', node.portHopping);
-  return `hysteria2://${encodeURIComponent(node.password)}@${h}:${node.port}/?${params.toString()}#${tag}`;
+  if (!node.relayTargetId && node.portHopping) params.set('mport', node.portHopping);
+  return `hysteria2://${encodeURIComponent(node.password)}@${h}:${p}/?${params.toString()}#${tag}`;
 }
 
 export function buildBase64Subscription(items) {
@@ -584,13 +669,14 @@ export function buildBase64Subscription(items) {
 }
 
 export function buildClashYaml(items, title = 'Eleganza') {
-  const proxies = items.map(({ node, host }) => {
+  const proxies = items.map(({ node, host, port }) => {
+    const entryPort = port || node.port;
     const lines = [];
     if (node.protocol === 'vless') {
       lines.push(`  - name: ${yamlStr(node.name)}`);
       lines.push('    type: vless');
       lines.push(`    server: ${yamlStr(host)}`);
-      lines.push(`    port: ${node.port}`);
+      lines.push(`    port: ${entryPort}`);
       lines.push(`    uuid: ${yamlStr(node.uuid)}`);
       lines.push('    udp: true');
       lines.push(`    network: ${node.network === 'raw' ? 'tcp' : node.network}`);
@@ -622,9 +708,9 @@ export function buildClashYaml(items, title = 'Eleganza') {
       lines.push(`  - name: ${yamlStr(node.name)}`);
       lines.push('    type: hysteria2');
       lines.push(`    server: ${yamlStr(host)}`);
-      lines.push(`    port: ${node.port}`);
+      lines.push(`    port: ${entryPort}`);
       lines.push(`    password: ${yamlStr(node.password)}`);
-      if (node.portHopping) lines.push(`    ports: ${yamlStr(node.portHopping)}`);
+      if (!node.relayTargetId && node.portHopping) lines.push(`    ports: ${yamlStr(node.portHopping)}`);
       if (node.sni) lines.push(`    sni: ${yamlStr(node.sni)}`);
       lines.push(`    skip-cert-verify: ${node.insecure ? 'true' : 'false'}`);
       if (node.obfs === 'salamander' && node.obfsPassword) {
@@ -669,13 +755,14 @@ rules:
 }
 
 export function buildSingBoxJson(items) {
-  const outbounds = items.map(({ node, host }) => {
+  const outbounds = items.map(({ node, host, port }) => {
+    const entryPort = port || node.port;
     if (node.protocol === 'vless') {
       const out = {
         type: 'vless',
         tag: node.name,
         server: host,
-        server_port: node.port,
+        server_port: entryPort,
         uuid: node.uuid,
         ...(node.network === 'raw' && node.flow ? { flow: node.flow } : {}),
       };
@@ -714,7 +801,7 @@ export function buildSingBoxJson(items) {
       type: 'hysteria2',
       tag: node.name,
       server: host,
-      server_port: node.port,
+      server_port: entryPort,
       password: node.password,
       ...(node.upMbps ? { up_mbps: node.upMbps } : {}),
       ...(node.downMbps ? { down_mbps: node.downMbps } : {}),
@@ -773,11 +860,18 @@ export function renderSubscriptionPage({ sub, items, subUrl, siteTitle = 'Elegan
   const limitText = traffic.limit ? fmtBytes(traffic.limit) : '∞';
   const pct = traffic.limit ? Math.min(100, Math.round(((traffic.used || 0) / traffic.limit) * 100)) : null;
 
-  const nodeCards = items.map(({ node, host, link, server }) => {
+  const nodeCards = items.map(({ node, host, port, link, server, relayServer }) => {
+    const entryPort = port || node.port;
     const protoBadge = node.protocol === 'vless'
       ? `VLESS · ${(node.security || 'none').toUpperCase()}`
       : `HYSTERIA2${node.obfs === 'salamander' ? ' · OBFS' : ''}`;
-    const online = server?.status === 'online';
+    const routeBadge = relayServer
+      ? `<span class="badge" style="border-color:rgba(245,158,11,0.4);color:#fbbf24;background:rgba(245,158,11,0.1)">中转</span>`
+      : '';
+    const routeName = relayServer
+      ? `${relayServer.name || node.relayTargetId} → ${server?.name || node.targetId}`
+      : (server?.name || node.targetId);
+    const online = server?.status === 'online' && (!relayServer || relayServer.status === 'online');
     const srvTraffic = server?.traffic;
     const srvUsed = srvTraffic ? fmtBytes(srvTraffic.monthUsed || 0) : '—';
     const srvLimit = srvTraffic?.limitBytes ? fmtBytes(srvTraffic.limitBytes) : '∞';
@@ -792,8 +886,9 @@ export function renderSubscriptionPage({ sub, items, subUrl, siteTitle = 'Elegan
               <span class="dot ${online ? 'is-on' : 'is-off'}"></span>
               <strong>${escHtml(node.name)}</strong>
               <span class="badge">${escHtml(protoBadge)}</span>
+              ${routeBadge}
             </div>
-            <p class="node-meta">${escHtml(server?.name || node.targetId)} · ${escHtml(host)}:${node.port}${node.sni ? ` · SNI ${escHtml(node.sni)}` : ''}</p>
+            <p class="node-meta">${escHtml(routeName)} · ${escHtml(host)}:${entryPort}${node.sni ? ` · SNI ${escHtml(node.sni)}` : ''}</p>
           </div>
           <div class="node-actions">
             <button class="btn" type="button" data-copy="${escHtml(link)}">复制链接</button>
@@ -801,7 +896,7 @@ export function renderSubscriptionPage({ sub, items, subUrl, siteTitle = 'Elegan
           </div>
         </div>
         <div class="node-foot">
-          <span>服务器本周期流量：<b>${escHtml(srvUsed)}</b> / ${escHtml(srvLimit)}</span>
+          <span>落地机本周期流量：<b>${escHtml(srvUsed)}</b> / ${escHtml(srvLimit)}</span>
           ${srvTraffic?.reset ? `<span>每月 ${srvTraffic.reset.day} 日 ${escHtml(srvTraffic.reset.time || '00:00')} 重置</span>` : ''}
         </div>
       </article>`;
