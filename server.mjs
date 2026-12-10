@@ -7,6 +7,7 @@ import { seedDemoData, DemoSource } from './src/demo.mjs';
 import { Accounts } from './src/accounts.mjs';
 import { Notifier } from './src/notify.mjs';
 import { GeoLocator } from './src/geo.mjs';
+import { ProxyStore } from './src/proxy.mjs';
 import { createEleganzaServer, VERSION } from './src/app.mjs';
 
 const argv = process.argv.slice(2);
@@ -37,10 +38,12 @@ const store = new Store({ config });
 const accounts = new Accounts({ config, dataDir: config.dataDir });
 const notifier = new Notifier({ config });
 const geo = new GeoLocator({ dataDir: config.dataDir });
+const proxies = new ProxyStore({ dataDir: config.dataDir });
 const server = createEleganzaServer({
   config,
   store,
   accounts,
+  proxies,
   publicDir: path.join(PROJECT_ROOT, 'public'),
 });
 
@@ -49,6 +52,7 @@ let demoSource = null;
 
 async function main() {
   await accounts.init();
+  await proxies.load();
   if (config.legacyPasswordAuth) {
     console.warn('  [提示] 旧版 auth.passwordSha256 已停用，请使用账号系统或 tools/create-admin.mjs 创建管理员。');
   }

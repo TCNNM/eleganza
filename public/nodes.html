@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN" data-style="umbrella" data-theme="dark" data-accent="crimson" data-density="comfortable" data-effects="on" data-motion="on">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#05070d" />
+  <meta name="description" content="Eleganza — 代理节点配置、Agent 自动下发与独立用户订阅管理。" />
+  <title>节点配置 · Eleganza</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script src="/theme-boot.js"></script>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/appearance.css" />
+  <link rel="stylesheet" href="/pages.css" />
+  <link rel="stylesheet" href="/redesign.css?v=20261210a" />
+</head>
+<body data-page="nodes">
+  <div class="sky" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="grid-overlay"></div>
+    <div class="grain"></div>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Eleganza 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="13" stroke="url(#bm1)" stroke-width="1.2" opacity=".55"/>
+          <ellipse cx="16" cy="16" rx="6" ry="13" stroke="url(#bm1)" stroke-width="1.2" opacity=".8"/>
+          <path d="M3 16h26" stroke="url(#bm2)" stroke-width="1.2" opacity=".7"/>
+          <circle cx="16" cy="16" r="2.4" fill="#34e6c6"/>
+          <circle cx="25.2" cy="9.4" r="1.7" fill="#8b9dff"/>
+          <defs>
+            <linearGradient id="bm1" x1="3" y1="3" x2="29" y2="29">
+              <stop stop-color="#34e6c6"/><stop offset="1" stop-color="#8b8bff"/>
+            </linearGradient>
+            <linearGradient id="bm2" x1="3" y1="16" x2="29" y2="16">
+              <stop stop-color="#34e6c6"/><stop offset="1" stop-color="#8b8bff"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </span>
+      <span class="brand-copy">
+        <strong>ELEGANZA</strong>
+        <em>NETWORK OBSERVATORY</em>
+      </span>
+    </a>
+
+    <div class="live-chip clock-chip" title="数据实时刷新">
+      <span class="live-dot" aria-hidden="true"></span>
+      <div class="clock-stack">
+        <span id="clock-date" class="clock-date">----/--/--</span>
+        <time id="clock" class="clock-time">--:--:--</time>
+      </div>
+    </div>
+
+    <nav class="topnav" aria-label="主导航">
+      <a href="/" data-nav="overview">总览</a>
+      <a href="/servers.html" data-nav="servers">服务器</a>
+      <a href="/nodes.html" data-nav="nodes" class="is-active">节点配置</a>
+      <a href="/events.html" data-nav="events">事件</a>
+      <a href="/about.html" data-nav="about">关于</a>
+    </nav>
+
+    <div class="topbar-side">
+      <button id="refresh-button" class="icon-button" type="button" aria-label="立即刷新" title="立即刷新">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <a href="/" class="account-trigger" id="account-chip" title="返回总览查看账号">
+        <span class="account-avatar" id="account-avatar" aria-hidden="true">?</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="shell proxy-shell">
+    <section class="proxy-header">
+      <div>
+        <p class="eyebrow">NODE PROVISIONING · XRAY &amp; HYSTERIA2</p>
+        <h1>代理节点与用户订阅</h1>
+        <p class="proxy-subtitle">在面板配置 VLESS（REALITY / TLS / WS / gRPC）与 Hysteria2 节点，由各服务器 Agent 自动安装内核、下发配置并托管独立用户订阅页。</p>
+      </div>
+      <div class="proxy-header-actions" id="admin-actions" hidden>
+        <button class="button primary" type="button" id="btn-new-node">+ 新建代理节点</button>
+        <button class="button ghost" type="button" id="btn-new-sub">+ 新建用户订阅</button>
+      </div>
+    </section>
+
+    <section class="proxy-gate" id="auth-gate" hidden>
+      <h2>需要管理员权限</h2>
+      <p>节点配置与订阅管理仅对管理员开放。请先在总览页登录管理员账号后再访问此页面。</p>
+      <a class="button primary" href="/">前往总览页登录</a>
+    </section>
+
+    <div id="proxy-workspace" hidden>
+      <section class="kpis proxy-kpis" aria-label="代理节点概览">
+        <article class="kpi">
+          <span class="kpi-label">代理节点</span>
+          <strong class="kpi-value" id="kpi-total">0</strong>
+          <span class="kpi-sub" id="kpi-enabled">0 个运行中</span>
+        </article>
+        <article class="kpi">
+          <span class="kpi-label">协议分布</span>
+          <strong class="kpi-value" id="kpi-proto">0 / 0</strong>
+          <span class="kpi-sub">VLESS / Hysteria2</span>
+        </article>
+        <article class="kpi">
+          <span class="kpi-label">Agent 自动部署</span>
+          <strong class="kpi-value" id="kpi-sync">0 / 0</strong>
+          <span class="kpi-sub" id="kpi-sync-sub">已同步服务器</span>
+        </article>
+        <article class="kpi">
+          <span class="kpi-label">独立用户订阅</span>
+          <strong class="kpi-value" id="kpi-subs">0</strong>
+          <span class="kpi-sub">支持 Clash / sing-box / 网页</span>
+        </article>
+      </section>
+
+      <div class="proxy-tabs" role="tablist">
+        <button class="proxy-tab is-active" type="button" data-tab="nodes">代理节点</button>
+        <button class="proxy-tab" type="button" data-tab="subs">用户订阅页</button>
+      </div>
+
+      <section id="tab-nodes">
+        <div class="proxy-server-bar" id="server-deploy-bar"></div>
+        <div class="proxy-toolbar">
+          <div class="filter-pills" id="proto-filters">
+            <button class="pill is-active" type="button" data-proto="all">全部协议</button>
+            <button class="pill" type="button" data-proto="vless">VLESS</button>
+            <button class="pill" type="button" data-proto="hysteria2">Hysteria2</button>
+          </div>
+          <select id="server-filter" class="proxy-select" aria-label="按服务器筛选">
+            <option value="">全部服务器</option>
+          </select>
+        </div>
+        <div class="proxy-grid" id="nodes-grid"></div>
+        <div class="empty-state" id="nodes-empty" hidden>
+          <p>尚未配置任何代理节点</p>
+          <small>点击右上角「+ 新建代理节点」，选择一台已在线的 Agent 服务器即可自动部署 VLESS 或 Hysteria2。</small>
+        </div>
+      </section>
+
+      <section id="tab-subs" hidden>
+        <div class="proxy-grid" id="subs-grid"></div>
+        <div class="empty-state" id="subs-empty" hidden>
+          <p>尚未创建任何用户订阅</p>
+          <small>点击右上角「+ 新建用户订阅」，为不同用户生成带独立 Token 的专属订阅页与客户端导入链接。</small>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="modal-layer" id="dialog-modal" hidden>
+    <div class="modal-backdrop" data-dialog-close></div>
+    <section class="modal-card dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <header class="modal-head">
+        <div class="modal-heading">
+          <p class="modal-kicker" id="dialog-kicker">NODE</p>
+          <h2 id="dialog-title">配置节点</h2>
+          <p id="dialog-subtitle"></p>
+        </div>
+        <button class="modal-close" type="button" data-dialog-close aria-label="关闭">
+          <svg viewBox="0 0 20 20" fill="none"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="modal-body" id="dialog-body"></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/nodes.js?v=20261210a"></script>
+</body>
+</html>

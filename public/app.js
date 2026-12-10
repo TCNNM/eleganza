@@ -1150,6 +1150,7 @@ function renderDrawer(detail, preserveScroll = true) {
       </div>
 
       ${target.type === 'agent' ? trafficDrawerSection(detail) : ''}
+      ${target.type === 'agent' && detail.proxies ? proxyDrawerSection(detail) : ''}
       ${target.type === 'agent' ? metricsSection : tlsSection}
       ${servicesSection}
       ${incidentsSection}
@@ -1209,12 +1210,55 @@ function drawerMeter(label, value, warnAt) {
   </div>`;
 }
 
+function proxyDrawerSection(detail) {
+  const px = detail.proxies;
+  if (!px) return '';
+  const nodes = px.nodes || [];
+  const deploy = px.deploy || {};
+  const syncText = deploy.status === 'synced'
+    ? '已同步'
+    : (deploy.status === 'error' ? '部署异常' : (deploy.status === 'pending' ? '待下发' : '未配置'));
+  const syncCls = deploy.status === 'synced' ? 'is-synced' : (deploy.status === 'error' ? 'is-error' : (deploy.status === 'pending' ? 'is-pending' : ''));
+  const listHtml = nodes.length
+    ? `<div class="drawer-proxy-list">${nodes.map((node) => `
+      <div class="drawer-proxy-item">
+        <div>
+          <span class="proxy-proto-badge is-${node.protocol}">${node.protocol.toUpperCase()}</span>
+          <strong>${escapeHtml(node.name)}</strong>
+          <small>${escapeHtml(node.resolvedHost)}:${node.port}</small>
+        </div>
+        <button class="mini-btn" type="button" data-copy-proxy-link="${escapeHtml(node.link)}">复制链接</button>
+      </div>`).join('')}</div>`
+    : '<p style="font-size:11.5px;color:var(--text-3);margin:0">该服务器尚未配置代理节点。</p>';
+  return `
+    <section class="drawer-section">
+      <div class="section-row">
+        <h3>代理节点</h3>
+        <div class="traffic-head-meta">
+          <span class="proxy-sync-pill ${syncCls}">${syncText}</span>
+          <a class="traffic-reset-btn" href="/nodes.html?server=${encodeURIComponent(detail.target.id)}">配置节点 →</a>
+        </div>
+      </div>
+      ${listHtml}
+    </section>`;
+}
+
 function bindDrawer() {
   $('.drawer-close', els.drawerContent)?.addEventListener('click', closeDrawer);
   $('[data-action="rename"]', els.drawerContent)?.addEventListener('click', openRenameTargetDialog);
   $('[data-action="delete"]', els.drawerContent)?.addEventListener('click', openDeleteTargetDialog);
   $$('[data-action="node-billing"]', els.drawerContent).forEach((button) => {
     button.addEventListener('click', openNodeBillingDialog);
+  });
+  $$('[data-copy-proxy-link]', els.drawerContent).forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyProxyLink || '');
+        toast('已复制节点链接');
+      } catch {
+        toast('复制失败');
+      }
+    });
   });
   $$('[data-range]', els.drawerContent).forEach((button) => {
     button.addEventListener('click', () => {

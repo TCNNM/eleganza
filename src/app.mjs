@@ -6,8 +6,20 @@ import { gzipSync } from 'node:zlib';
 import { parseCookies, readJsonBody, safeEqual } from './util.mjs';
 import { LATEST_AGENT_VERSION } from './store.mjs';
 import { AccountError, SESSION_COOKIE } from './accounts.mjs';
+import {
+  ProxyStore,
+  buildAgentManifest,
+  buildBase64Subscription,
+  buildClashYaml,
+  buildShareLink,
+  buildSingBoxJson,
+  generateKeyBundle,
+  renderSubscriptionPage,
+  resolveNodeHost,
+} from './proxy.mjs';
+import { renderQrSvg } from './qr.mjs';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -25,8 +37,9 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-export function createEleganzaServer({ config, store, accounts, publicDir, version = VERSION, log = console }) {
+export function createEleganzaServer({ config, store, accounts, proxies: injectedProxies, publicDir, version = VERSION, log = console }) {
   const staticDir = path.resolve(publicDir);
+  const proxies = injectedProxies || new ProxyStore({ dataDir: config.dataDir, log });
   const loginAttempts = new Map();
   const agentAttempts = new Map();
 
@@ -338,6 +351,7 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       }
 
       const removed = store.removeTarget(match[1]);
+      await proxies.removeNodesForTarget(match[1]);
       await store.save();
       log.info?.(`[Eleganza] 服务器 ${match[1]} 已删除`);
       return sendJson(req, res, 200, {
@@ -558,23 +572,50 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     else res.end(body);
   }
 
-  async function handleAgentReport(req, res) {
+  function authenticateAgent(req, res) {
     const ip = clientIp(req);
-    if (!rateLimit(agentAttempts, ip, 240, 60 * 1000)) {
-      return sendJson(req, res, 429, { error: '上报过于频繁' });
+    if (!rateLimit(agentAttempts, ip, 300, 60 * 1000)) {
+      sendJson(req, res, 429, { error: '上报过于频繁' });
+      return null;
     }
     const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
-    if (!match) return sendJson(req, res, 401, { error: '缺少 Agent Token' });
+    if (!match) {
+      sendJson(req, res, 401, { error: '缺少 Agent Token' });
+      return null;
+    }
     const token = match[1].trim();
-    let target = null;
     for (const state of store.targets.values()) {
       if (state.target.type !== 'agent') continue;
-      if (safeEqual(state.target.agentKey, token)) {
-        target = state.target;
-        break;
-      }
+      if (safeEqual(state.target.agentKey, token)) return state.target;
     }
-    if (!target) return sendJson(req, res, 401, { error: 'Agent Token 无效' });
+    sendJson(req, res, 401, { error: 'Agent Token 无效' });
+    return null;
+  }
+
+  function requestOrigin(req) {
+    const proto = isSecure(req) ? 'https' : 'http';
+    const host = String(req.headers.host || '127.0.0.1').split(',')[0].trim();
+    return `${proto}://${host}`;
+  }
+
+  function enrichProxyNode(node) {
+    const state = store.targets.get(node.targetId);
+    const serverSummary = state ? store.targetSummary(state) : null;
+    const resolvedHost = resolveNodeHost(node, serverSummary);
+    const link = buildShareLink(node, resolvedHost);
+    return {
+      ...node,
+      resolvedHost,
+      link,
+      serverName: serverSummary?.name || node.targetId,
+      serverCountry: serverSummary?.country || '',
+      serverStatus: serverSummary?.status || 'offline',
+    };
+  }
+
+  async function handleAgentReport(req, res) {
+    const target = authenticateAgent(req, res);
+    if (!target) return;
     let report;
     try {
       report = await readJsonBody(req, { limit: 64 * 1024 });
@@ -587,6 +628,13 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     const receivedAt = Date.now();
     const agent = store.recordAgent(target.id, report, receivedAt);
     const agentState = store.targets.get(target.id);
+    if (report.proxy && typeof report.proxy === 'object') {
+      proxies.recordAgentStatus(target.id, report.proxy, receivedAt);
+      proxies.save().catch(() => {});
+    }
+    const reportedProxyRev = String(report.proxy?.revision || '');
+    const proxyRevision = proxies.revisionForTarget(target.id);
+    const proxySync = proxies.needsSync(target.id, reportedProxyRev);
     return sendJson(req, res, 200, {
       ok: true,
       node: { id: target.id, name: target.name },
@@ -594,6 +642,300 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       intervalSeconds: target.intervalSeconds,
       hostname: agent?.hostname || '',
       update: agentState?.updateRequested === true,
+      proxyRevision,
+      proxySync,
+    });
+  }
+
+  async function handleAgentProxyBundle(req, res) {
+    const target = authenticateAgent(req, res);
+    if (!target) return;
+    const manifest = buildAgentManifest(proxies, target.id);
+    return send(res, 200, manifest, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+  }
+
+  async function handleAgentProxyStatus(req, res) {
+    const target = authenticateAgent(req, res);
+    if (!target) return;
+    let body;
+    try {
+      body = await readJsonBody(req, { limit: 16 * 1024 });
+    } catch (error) {
+      return sendJson(req, res, error.statusCode || 400, { error: error.message });
+    }
+    const entry = proxies.recordAgentStatus(target.id, body || {}, Date.now());
+    await proxies.save();
+    return sendJson(req, res, 200, { ok: true, deploy: entry });
+  }
+
+  async function handleAdminProxies(req, res, user, pathname, method) {
+    if (user.role !== 'admin') return sendJson(req, res, 403, { error: '需要管理员权限' });
+
+    if (pathname === '/api/admin/proxies/keygen' && method === 'POST') {
+      return sendJson(req, res, 200, generateKeyBundle());
+    }
+
+    const syncMatch = /^\/api\/admin\/proxies\/sync\/([a-zA-Z0-9._-]+)$/.exec(pathname);
+    if (syncMatch && method === 'POST') {
+      const targetId = syncMatch[1];
+      if (!store.targets.has(targetId)) return sendJson(req, res, 404, { error: '服务器不存在' });
+      const revision = proxies.forceSync(targetId);
+      return sendJson(req, res, 200, { ok: true, targetId, revision });
+    }
+
+    if (pathname === '/api/admin/proxies') {
+      if (method === 'GET' || method === 'HEAD') {
+        const nodes = proxies.listNodes().map(enrichProxyNode);
+        const servers = [...store.targets.values()]
+          .filter((s) => s.target.type === 'agent')
+          .map((s) => {
+            const summary = store.targetSummary(s);
+            return {
+              id: s.target.id,
+              name: s.target.name,
+              country: summary.country || '',
+              status: summary.status,
+              ip: summary.agent?.publicIp || '',
+              agentVersion: summary.agent?.version || '',
+              deploy: proxies.targetDeploySummary(s.target.id),
+            };
+          });
+        return sendJson(req, res, 200, { nodes, servers });
+      }
+      if (method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req, { limit: 32 * 1024 });
+        } catch (error) {
+          return sendJson(req, res, error.statusCode || 400, { error: error.message });
+        }
+        if (!store.targets.has(String(body?.targetId || ''))) {
+          return sendJson(req, res, 400, { error: '所属服务器不存在' });
+        }
+        try {
+          const node = await proxies.createNode(body);
+          log.info?.(`[Eleganza] 管理员 ${user.username} 创建代理节点 ${node.name} (${node.protocol}) -> ${node.targetId}`);
+          return sendJson(req, res, 201, { ok: true, node: enrichProxyNode(node) });
+        } catch (error) {
+          return sendJson(req, res, 400, { error: error.message });
+        }
+      }
+      res.setHeader('Allow', 'GET, POST');
+      return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+    }
+
+    const idMatch = /^\/api\/admin\/proxies\/([a-zA-Z0-9._-]+)$/.exec(pathname);
+    if (!idMatch) return sendJson(req, res, 404, { error: '节点不存在' });
+    const id = idMatch[1];
+
+    if (method === 'PATCH') {
+      let body;
+      try {
+        body = await readJsonBody(req, { limit: 32 * 1024 });
+      } catch (error) {
+        return sendJson(req, res, error.statusCode || 400, { error: error.message });
+      }
+      if (body?.targetId && !store.targets.has(String(body.targetId))) {
+        return sendJson(req, res, 400, { error: '所属服务器不存在' });
+      }
+      try {
+        const updated = await proxies.updateNode(id, body);
+        if (!updated) return sendJson(req, res, 404, { error: '代理节点不存在' });
+        return sendJson(req, res, 200, { ok: true, node: enrichProxyNode(updated) });
+      } catch (error) {
+        return sendJson(req, res, 400, { error: error.message });
+      }
+    }
+
+    if (method === 'DELETE') {
+      const removed = await proxies.deleteNode(id);
+      if (!removed) return sendJson(req, res, 404, { error: '代理节点不存在' });
+      log.info?.(`[Eleganza] 管理员 ${user.username} 删除代理节点 ${removed.name}`);
+      return sendJson(req, res, 200, { ok: true, id });
+    }
+
+    res.setHeader('Allow', 'PATCH, DELETE');
+    return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+  }
+
+  async function handleAdminSubscriptions(req, res, user, pathname, method) {
+    if (user.role !== 'admin') return sendJson(req, res, 403, { error: '需要管理员权限' });
+    const origin = requestOrigin(req);
+
+    const decorateSub = (sub) => {
+      const enabledNodes = proxies.listNodes().filter((n) => n.enabled);
+      const count = sub.nodeIds.length
+        ? enabledNodes.filter((n) => sub.nodeIds.includes(n.id)).length
+        : enabledNodes.length;
+      return {
+        ...sub,
+        nodeCount: count,
+        subUrl: `${origin}/sub/${encodeURIComponent(sub.token)}`,
+      };
+    };
+
+    if (pathname === '/api/admin/subscriptions') {
+      if (method === 'GET' || method === 'HEAD') {
+        return sendJson(req, res, 200, {
+          subscriptions: proxies.listSubscriptions().map(decorateSub),
+        });
+      }
+      if (method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req, { limit: 16 * 1024 });
+        } catch (error) {
+          return sendJson(req, res, error.statusCode || 400, { error: error.message });
+        }
+        try {
+          const sub = await proxies.createSubscription(body);
+          return sendJson(req, res, 201, { ok: true, subscription: decorateSub(sub) });
+        } catch (error) {
+          return sendJson(req, res, 400, { error: error.message });
+        }
+      }
+      res.setHeader('Allow', 'GET, POST');
+      return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+    }
+
+    const idMatch = /^\/api\/admin\/subscriptions\/([a-zA-Z0-9._-]+)$/.exec(pathname);
+    if (!idMatch) return sendJson(req, res, 404, { error: '订阅不存在' });
+    const id = idMatch[1];
+
+    if (method === 'PATCH') {
+      let body;
+      try {
+        body = await readJsonBody(req, { limit: 16 * 1024 });
+      } catch (error) {
+        return sendJson(req, res, error.statusCode || 400, { error: error.message });
+      }
+      try {
+        const updated = await proxies.updateSubscription(id, body);
+        if (!updated) return sendJson(req, res, 404, { error: '订阅不存在' });
+        return sendJson(req, res, 200, { ok: true, subscription: decorateSub(updated) });
+      } catch (error) {
+        return sendJson(req, res, 400, { error: error.message });
+      }
+    }
+
+    if (method === 'DELETE') {
+      const removed = await proxies.deleteSubscription(id);
+      if (!removed) return sendJson(req, res, 404, { error: '订阅不存在' });
+      return sendJson(req, res, 200, { ok: true, id });
+    }
+
+    res.setHeader('Allow', 'PATCH, DELETE');
+    return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+  }
+
+  async function handlePublicSubscription(req, res, url, token) {
+    const sub = proxies.findSubscriptionByToken(token);
+    if (!sub || !sub.enabled) {
+      return send(res, 404, '订阅不存在或已停用', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    if (sub.expiresAt) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sub.expiresAt);
+      if (m) {
+        const expTs = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
+        if (Date.now() > expTs) {
+          return send(res, 403, '订阅已过期', { 'Content-Type': 'text/plain; charset=utf-8' });
+        }
+      }
+    }
+
+    const enabledNodes = proxies.listNodes().filter((n) => n.enabled);
+    const selected = sub.nodeIds.length
+      ? enabledNodes.filter((n) => sub.nodeIds.includes(n.id))
+      : enabledNodes;
+
+    const seenServers = new Set();
+    let totalUpload = 0;
+    let totalDownload = 0;
+    let totalUsed = 0;
+    let totalLimit = 0;
+    let allHaveLimit = selected.length > 0;
+
+    const items = selected.map((node) => {
+      const state = store.targets.get(node.targetId);
+      const server = state ? store.targetSummary(state) : null;
+      const host = resolveNodeHost(node, server);
+      const link = buildShareLink(node, host);
+      if (server && !seenServers.has(node.targetId)) {
+        seenServers.add(node.targetId);
+        const tr = server.traffic;
+        if (tr) {
+          totalUpload += tr.monthTx || 0;
+          totalDownload += tr.monthRx || 0;
+          totalUsed += tr.monthUsed || 0;
+          if (tr.limitBytes) totalLimit += tr.limitBytes;
+          else allHaveLimit = false;
+        } else {
+          allHaveLimit = false;
+        }
+      }
+      return { node, host, link, server };
+    });
+
+    let expireUnix = 0;
+    if (sub.expiresAt) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sub.expiresAt);
+      if (m) expireUnix = Math.floor(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59).getTime() / 1000);
+    }
+    const userinfo = `upload=${Math.round(totalUpload)}; download=${Math.round(totalDownload)}; total=${allHaveLimit ? Math.round(totalLimit) : 0}; expire=${expireUnix}`;
+    const commonHeaders = {
+      'Cache-Control': 'no-store',
+      'Subscription-Userinfo': userinfo,
+      'Profile-Title': Buffer.from(sub.name, 'utf8').toString('base64'),
+      'Profile-Update-Interval': '12',
+    };
+
+    const formatParam = String(url.searchParams.get('format') || '').toLowerCase();
+    const ua = String(req.headers['user-agent'] || '').toLowerCase();
+    let format = formatParam;
+    if (!format) {
+      if (/clash|mihomo|stash|flclash/.test(ua)) format = 'clash';
+      else if (/sing-box|sfa|sfi|sfm|nekobox|karing|hiddify/.test(ua)) format = 'singbox';
+      else if (/v2ray|shadowrocket|quantumult|loon|surge|curl|wget/.test(ua)) format = 'base64';
+      else format = 'html';
+    }
+
+    if (format === 'clash') {
+      const yaml = buildClashYaml(items, sub.name);
+      return send(res, 200, yaml, {
+        ...commonHeaders,
+        'Content-Type': 'text/yaml; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${encodeURIComponent(sub.name)}.yaml"`,
+      });
+    }
+    if (format === 'singbox') {
+      const json = buildSingBoxJson(items);
+      return send(res, 200, json, {
+        ...commonHeaders,
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+    }
+    if (format === 'base64') {
+      const b64 = buildBase64Subscription(items);
+      return send(res, 200, b64, {
+        ...commonHeaders,
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+    }
+
+    const subUrl = `${requestOrigin(req)}/sub/${encodeURIComponent(sub.token)}`;
+    const html = renderSubscriptionPage({
+      sub,
+      items,
+      subUrl,
+      siteTitle: config.site.title || 'Eleganza',
+      traffic: { used: totalUsed, limit: allHaveLimit ? totalLimit : 0 },
+    });
+    return send(res, 200, html, {
+      ...commonHeaders,
+      'Content-Type': 'text/html; charset=utf-8',
     });
   }
 
@@ -617,6 +959,11 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
         nodes: store.targets.size,
         time: new Date().toISOString(),
       });
+    }
+
+    const subMatch = /^\/sub\/([a-zA-Z0-9._-]+)$/.exec(pathname);
+    if (subMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+      return handlePublicSubscription(req, res, url, subMatch[1]);
     }
 
     if (pathname === '/api/auth/status' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -645,6 +992,22 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       return handleAgentReport(req, res);
     }
 
+    if (pathname === '/api/agent/proxy-bundle') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.setHeader('Allow', 'GET');
+        return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+      }
+      return handleAgentProxyBundle(req, res);
+    }
+
+    if (pathname === '/api/agent/proxy-status') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        return sendJson(req, res, 405, { error: 'Method Not Allowed' });
+      }
+      return handleAgentProxyStatus(req, res);
+    }
+
     const user = currentUser(req);
 
     if (pathname === '/api/account') {
@@ -655,6 +1018,28 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
     if (pathname === '/api/admin/users' || pathname.startsWith('/api/admin/users/')) {
       if (!user) return sendJson(req, res, 401, { error: '需要登录', loginRequired: true });
       return handleAdminUsers(req, res, user, pathname, req.method);
+    }
+
+    if (pathname === '/api/admin/proxies' || pathname.startsWith('/api/admin/proxies/')) {
+      if (!user) return sendJson(req, res, 401, { error: '需要登录', loginRequired: true });
+      return handleAdminProxies(req, res, user, pathname, req.method);
+    }
+
+    if (pathname === '/api/admin/subscriptions' || pathname.startsWith('/api/admin/subscriptions/')) {
+      if (!user) return sendJson(req, res, 401, { error: '需要登录', loginRequired: true });
+      return handleAdminSubscriptions(req, res, user, pathname, req.method);
+    }
+
+    if (pathname === '/api/admin/qr' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!user) return sendJson(req, res, 401, { error: '需要登录', loginRequired: true });
+      if (user.role !== 'admin') return sendJson(req, res, 403, { error: '需要管理员权限' });
+      const text = String(url.searchParams.get('text') || '');
+      if (!text) return sendJson(req, res, 400, { error: '缺少 text 参数' });
+      try {
+        return sendJson(req, res, 200, { svg: renderQrSvg(text, { size: 220, margin: 3 }) });
+      } catch (error) {
+        return sendJson(req, res, 400, { error: error.message });
+      }
     }
 
     if (pathname === '/api/admin/targets') {
@@ -702,7 +1087,13 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       if (detailMatch) {
         const detail = store.detail(detailMatch[1], url.searchParams.get('range') || '24h');
         if (!detail) return sendJson(req, res, 404, { error: '节点不存在' });
-        return sendJson(req, res, 200, detail);
+        const targetProxies = user?.role === 'admin'
+          ? {
+            nodes: proxies.listNodes(detailMatch[1]).map(enrichProxyNode),
+            deploy: proxies.targetDeploySummary(detailMatch[1]),
+          }
+          : null;
+        return sendJson(req, res, 200, targetProxies ? { ...detail, proxies: targetProxies } : detail);
       }
       return sendJson(req, res, 404, { error: '接口不存在' });
     }
@@ -720,6 +1111,6 @@ export function createEleganzaServer({ config, store, accounts, publicDir, versi
       else res.end();
     });
   });
-  server.app = { config, store, accounts };
+  server.app = { config, store, accounts, proxies };
   return server;
 }

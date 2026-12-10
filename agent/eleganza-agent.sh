@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-VERSION="1.3.6"
+VERSION="1.4.0"
 ENV_FILE="${ELEGANZA_AGENT_ENV:-/etc/eleganza-agent.env}"
 
 load_env_file() {
@@ -70,6 +70,7 @@ SERVICES="${ELEGANZA_SERVICES:-}"
 INSECURE="${ELEGANZA_INSECURE:-0}"
 AGENT_UPDATE_URL="${ELEGANZA_UPDATE_URL:-https://raw.githubusercontent.com/TCNNM/eleganza/refs/heads/main/agent/eleganza-agent.sh}"
 UPDATE_REQUESTED=0
+PROXY_SYNC_REQUESTED=0
 SELF_PATH="${BASH_SOURCE[0]:-$0}"
 case "$SELF_PATH" in
   /*) ;;
@@ -525,8 +526,17 @@ PY
   set -- $(detect_nic_reset_info "$nic")
   nic_reset_day="${1:-1}"; nic_next_reset="${2:-null}"
 
+  local proxy_rev="" proxy_xray="false" proxy_hy2="false"
+  [ -r /var/lib/eleganza-agent/proxy.rev ] && proxy_rev="$(tr -d '\r\n' < /var/lib/eleganza-agent/proxy.rev 2>/dev/null || true)"
+  if command -v systemctl >/dev/null 2>&1; then
+    [ "$(systemctl is-active eleganza-xray.service 2>/dev/null || true)" = "active" ] && proxy_xray="true"
+    if systemctl list-units --type=service --state=active 'eleganza-hy2-*.service' --no-legend 2>/dev/null | grep -q 'eleganza-hy2-'; then
+      proxy_hy2="true"
+    fi
+  fi
+
   payload="$(cat <<EOF
-{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","source":"$(json_escape "$cyc_src")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate,"todayRx":$cyc_today_rx,"todayTx":$cyc_today_tx,"monthRx":$cyc_month_rx,"monthTx":$cyc_month_tx,"resetDay":$nic_reset_day,"nextResetAt":$nic_next_reset},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp]}
+{"hostname":"$(json_escape "$host")","platform":"$(json_escape "$platform")","kernel":"$(json_escape "$kernel")","agentVersion":"$VERSION","publicIp":"$(json_escape "$public_ip")","location":$location_json,"uptimeSeconds":$uptime,"cpu":{"usage":$cpu_usage,"cores":$cores,"model":"$(json_escape "$cpu_model")"},"memory":{"total":$((mem_total_kb * 1024)),"used":$mem_used},"disks":[$disks],"net":{"iface":"$(json_escape "$nic")","source":"$(json_escape "$cyc_src")","rxBytes":$rx2,"txBytes":$tx2,"rxRate":$rx_rate,"txRate":$tx_rate,"todayRx":$cyc_today_rx,"todayTx":$cyc_today_tx,"monthRx":$cyc_month_rx,"monthTx":$cyc_month_tx,"resetDay":$nic_reset_day,"nextResetAt":$nic_next_reset},"load":[$load1,$load5,$load15],"services":[$services],"isp":[$isp],"proxy":{"revision":"$(json_escape "$proxy_rev")","xrayActive":$proxy_xray,"hysteria2Active":$proxy_hy2}}
 EOF
 )"
   printf '%s' "$payload"
@@ -535,6 +545,7 @@ EOF
 post_report() {
   local payload="$1" output status
   UPDATE_REQUESTED=0
+  PROXY_SYNC_REQUESTED=0
   if command -v curl >/dev/null 2>&1; then
     if [ "$INSECURE" = "1" ]; then
       output="$(curl -fsS -k --max-time 20 -X POST "${ELEGANZA_URL%/}/api/agent/report" \
@@ -554,6 +565,7 @@ post_report() {
       return 1
     fi
     case "$output" in *'"update":true'*) UPDATE_REQUESTED=1 ;; esac
+    case "$output" in *'"proxySync":true'*) PROXY_SYNC_REQUESTED=1 ;; esac
     return 0
   fi
   if command -v wget >/dev/null 2>&1; then
@@ -566,6 +578,7 @@ post_report() {
       return 1
     fi
     case "$output" in *'"update":true'*) UPDATE_REQUESTED=1 ;; esac
+    case "$output" in *'"proxySync":true'*) PROXY_SYNC_REQUESTED=1 ;; esac
     return 0
   fi
   echo "需要 curl 或 wget" >&2
@@ -575,14 +588,276 @@ post_report() {
 download_file() {
   local url="$1" output="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 --max-time 30 "$url" -o "$output"
+    curl -fsSL --retry 2 --max-time 60 "$url" -o "$output"
     return
   fi
   if command -v wget >/dev/null 2>&1; then
-    wget -qO "$output" --timeout=30 --tries=2 "$url"
+    wget -qO "$output" --timeout=60 --tries=2 "$url"
     return
   fi
   return 1
+}
+
+post_proxy_status() {
+  local rev="$1" st="$2" msg="$3" xray_act="$4" hy2_act="$5" body
+  body="{\"revision\":\"$(json_escape "$rev")\",\"status\":\"$(json_escape "$st")\",\"message\":\"$(json_escape "$msg")\",\"xrayActive\":$xray_act,\"hysteria2Active\":$hy2_act}"
+  if command -v curl >/dev/null 2>&1; then
+    if [ "$INSECURE" = "1" ]; then
+      curl -fsS -k --max-time 15 -X POST "${ELEGANZA_URL%/}/api/agent/proxy-status" \
+        -H "Authorization: Bearer ${ELEGANZA_TOKEN}" \
+        -H "Content-Type: application/json" \
+        --data-binary "$body" >/dev/null 2>&1 || true
+    else
+      curl -fsS --max-time 15 -X POST "${ELEGANZA_URL%/}/api/agent/proxy-status" \
+        -H "Authorization: Bearer ${ELEGANZA_TOKEN}" \
+        -H "Content-Type: application/json" \
+        --data-binary "$body" >/dev/null 2>&1 || true
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O /dev/null --timeout=15 --header="Authorization: Bearer ${ELEGANZA_TOKEN}" \
+      --header="Content-Type: application/json" --post-data="$body" \
+      "${ELEGANZA_URL%/}/api/agent/proxy-status" >/dev/null 2>&1 || true
+  fi
+}
+
+detect_arch() {
+  case "$(uname -m)" in
+    x86_64|amd64) printf 'amd64' ;;
+    aarch64|arm64) printf 'arm64' ;;
+    armv7l|armv7) printf 'armv7' ;;
+    i386|i686) printf '386' ;;
+    *) printf 'amd64' ;;
+  esac
+}
+
+ensure_xray_installed() {
+  if [ -x /usr/local/bin/xray ]; then return 0; fi
+  local arch zip_name url tmp_dir
+  arch="$(detect_arch)"
+  case "$arch" in
+    amd64) zip_name="Xray-linux-64.zip" ;;
+    arm64) zip_name="Xray-linux-arm64-v8a.zip" ;;
+    armv7) zip_name="Xray-linux-arm32-v7a.zip" ;;
+    386) zip_name="Xray-linux-32.zip" ;;
+  esac
+  url="https://github.com/XTLS/Xray-core/releases/latest/download/${zip_name}"
+  tmp_dir="$(mktemp -d 2>/dev/null || echo "/tmp/eleganza-xray.$$")"
+  mkdir -p "$tmp_dir"
+  log "正在安装 Xray-core (${zip_name})..."
+  if ! download_file "$url" "$tmp_dir/xray.zip"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -qo "$tmp_dir/xray.zip" -d "$tmp_dir" || { rm -rf "$tmp_dir"; return 1; }
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmp_dir/xray.zip" "$tmp_dir" || { rm -rf "$tmp_dir"; return 1; }
+  else
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  mkdir -p /usr/local/bin /usr/local/share/xray
+  install -m 0755 "$tmp_dir/xray" /usr/local/bin/xray
+  [ -f "$tmp_dir/geoip.dat" ] && install -m 0644 "$tmp_dir/geoip.dat" /usr/local/share/xray/geoip.dat
+  [ -f "$tmp_dir/geosite.dat" ] && install -m 0644 "$tmp_dir/geosite.dat" /usr/local/share/xray/geosite.dat
+  rm -rf "$tmp_dir"
+  return 0
+}
+
+ensure_hysteria_installed() {
+  if [ -x /usr/local/bin/hysteria ]; then return 0; fi
+  local arch bin_name url tmp_bin
+  arch="$(detect_arch)"
+  case "$arch" in
+    amd64) bin_name="hysteria-linux-amd64" ;;
+    arm64) bin_name="hysteria-linux-arm64" ;;
+    armv7) bin_name="hysteria-linux-arm" ;;
+    386) bin_name="hysteria-linux-386" ;;
+  esac
+  url="https://github.com/apernet/hysteria/releases/latest/download/${bin_name}"
+  tmp_bin="$(mktemp /tmp/eleganza-hy2.XXXXXX 2>/dev/null || echo "/tmp/eleganza-hy2.$$")"
+  log "正在安装 Hysteria2 (${bin_name})..."
+  if ! download_file "$url" "$tmp_bin"; then
+    rm -f "$tmp_bin"
+    return 1
+  fi
+  mkdir -p /usr/local/bin
+  install -m 0755 "$tmp_bin" /usr/local/bin/hysteria
+  rm -f "$tmp_bin"
+  return 0
+}
+
+ensure_self_signed_cert() {
+  mkdir -p /etc/eleganza/certs
+  if [ -s /etc/eleganza/certs/selfsigned.crt ] && [ -s /etc/eleganza/certs/selfsigned.key ]; then
+    return 0
+  fi
+  if ! command -v openssl >/dev/null 2>&1; then
+    return 1
+  fi
+  openssl ecparam -genkey -name prime256v1 -out /etc/eleganza/certs/selfsigned.key >/dev/null 2>&1 || return 1
+  openssl req -new -x509 -days 3650 -key /etc/eleganza/certs/selfsigned.key \
+    -out /etc/eleganza/certs/selfsigned.crt -subj "/CN=bing.com" >/dev/null 2>&1 || return 1
+  chmod 0600 /etc/eleganza/certs/selfsigned.key
+  chmod 0644 /etc/eleganza/certs/selfsigned.crt
+  return 0
+}
+
+sync_proxies() {
+  local manifest_file rev needs_cert xray_en xray_b64 hy2_count
+  manifest_file="$(mktemp /tmp/eleganza-manifest.XXXXXX 2>/dev/null || echo "/tmp/eleganza-manifest.$$")"
+  if command -v curl >/dev/null 2>&1; then
+    if [ "$INSECURE" = "1" ]; then
+      curl -fsS -k --max-time 25 -H "Authorization: Bearer ${ELEGANZA_TOKEN}" \
+        "${ELEGANZA_URL%/}/api/agent/proxy-bundle" -o "$manifest_file" 2>/dev/null || { rm -f "$manifest_file"; return 1; }
+    else
+      curl -fsS --max-time 25 -H "Authorization: Bearer ${ELEGANZA_TOKEN}" \
+        "${ELEGANZA_URL%/}/api/agent/proxy-bundle" -o "$manifest_file" 2>/dev/null || { rm -f "$manifest_file"; return 1; }
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$manifest_file" --timeout=25 --header="Authorization: Bearer ${ELEGANZA_TOKEN}" \
+      "${ELEGANZA_URL%/}/api/agent/proxy-bundle" 2>/dev/null || { rm -f "$manifest_file"; return 1; }
+  else
+    rm -f "$manifest_file"
+    return 1
+  fi
+
+  rev="$(sed -n 's/^REVISION=//p' "$manifest_file" | head -n 1 | tr -d '\r')"
+  needs_cert="$(sed -n 's/^NEEDS_SELF_SIGNED=//p' "$manifest_file" | head -n 1 | tr -d '\r')"
+  xray_en="$(sed -n 's/^XRAY_ENABLED=//p' "$manifest_file" | head -n 1 | tr -d '\r')"
+  xray_b64="$(sed -n 's/^XRAY_CONFIG_B64=//p' "$manifest_file" | head -n 1 | tr -d '\r')"
+  hy2_count="$(sed -n 's/^HY2_COUNT=//p' "$manifest_file" | head -n 1 | tr -d '\r')"
+  case "$hy2_count" in ''|*[!0-9]*) hy2_count=0 ;; esac
+
+  mkdir -p /etc/eleganza /var/lib/eleganza-agent
+
+  if [ "$needs_cert" = "1" ]; then
+    if ! ensure_self_signed_cert; then
+      rm -f "$manifest_file"
+      post_proxy_status "$rev" "error" "生成自签名证书失败（请确保已安装 openssl）" "false" "false"
+      return 1
+    fi
+  fi
+
+  local xray_active="false" hy2_active="false"
+
+  # 1. Xray (VLESS)
+  if [ "$xray_en" = "1" ] && [ -n "$xray_b64" ]; then
+    if ! ensure_xray_installed; then
+      rm -f "$manifest_file"
+      post_proxy_status "$rev" "error" "自动安装 Xray-core 失败（请检查网络与 unzip/python3）" "false" "false"
+      return 1
+    fi
+    printf '%s' "$xray_b64" | base64 -d > /etc/eleganza/xray.json
+    cat > /etc/systemd/system/eleganza-xray.service <<'UNIT'
+[Unit]
+Description=Eleganza Managed Xray Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/xray run -c /etc/eleganza/xray.json
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable eleganza-xray.service >/dev/null 2>&1 || true
+    if ! systemctl restart eleganza-xray.service >/dev/null 2>&1; then
+      rm -f "$manifest_file"
+      post_proxy_status "$rev" "error" "Xray 启动失败，请检查端口占用或 journalctl -u eleganza-xray" "false" "false"
+      return 1
+    fi
+    sleep 1
+    [ "$(systemctl is-active eleganza-xray.service 2>/dev/null || true)" = "active" ] && xray_active="true"
+  else
+    if systemctl list-unit-files eleganza-xray.service >/dev/null 2>&1; then
+      systemctl disable --now eleganza-xray.service >/dev/null 2>&1 || true
+      rm -f /etc/systemd/system/eleganza-xray.service /etc/eleganza/xray.json
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+  fi
+
+  # 2. Hysteria2
+  local active_hy2_ids=" " i id port hop cfg_b64 unit_file
+  if [ "$hy2_count" -gt 0 ]; then
+    if ! ensure_hysteria_installed; then
+      rm -f "$manifest_file"
+      post_proxy_status "$rev" "error" "自动安装 Hysteria2 失败（请检查网络）" "$xray_active" "false"
+      return 1
+    fi
+    i=0
+    while [ "$i" -lt "$hy2_count" ]; do
+      id="$(sed -n "s/^HY2_${i}_ID=//p" "$manifest_file" | head -n 1 | tr -d '\r')"
+      port="$(sed -n "s/^HY2_${i}_PORT=//p" "$manifest_file" | head -n 1 | tr -d '\r')"
+      hop="$(sed -n "s/^HY2_${i}_HOP=//p" "$manifest_file" | head -n 1 | tr -d '\r')"
+      cfg_b64="$(sed -n "s/^HY2_${i}_CONFIG_B64=//p" "$manifest_file" | head -n 1 | tr -d '\r')"
+      if [ -n "$id" ] && [ -n "$cfg_b64" ]; then
+        active_hy2_ids="${active_hy2_ids}${id} "
+        printf '%s' "$cfg_b64" | base64 -d > "/etc/eleganza/hysteria2-${id}.yaml"
+        unit_file="/etc/systemd/system/eleganza-hy2-${id}.service"
+        cat > "$unit_file" <<UNIT
+[Unit]
+Description=Eleganza Managed Hysteria2 (${id})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/hysteria server -c /etc/eleganza/hysteria2-${id}.yaml
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        if [ -n "$hop" ] && [ -n "$port" ] && command -v iptables >/dev/null 2>&1; then
+          local hop_colon="${hop//-/:}"
+          iptables -t nat -C PREROUTING -p udp --dport "$hop_colon" -j REDIRECT --to-ports "$port" 2>/dev/null \
+            || iptables -t nat -A PREROUTING -p udp --dport "$hop_colon" -j REDIRECT --to-ports "$port" 2>/dev/null || true
+        fi
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl enable "eleganza-hy2-${id}.service" >/dev/null 2>&1 || true
+        if ! systemctl restart "eleganza-hy2-${id}.service" >/dev/null 2>&1; then
+          rm -f "$manifest_file"
+          post_proxy_status "$rev" "error" "Hysteria2 (${id}) 启动失败，请检查 journalctl -u eleganza-hy2-${id}" "$xray_active" "false"
+          return 1
+        fi
+      fi
+      i=$((i + 1))
+    done
+    sleep 1
+    if systemctl list-units --type=service --state=active 'eleganza-hy2-*.service' --no-legend 2>/dev/null | grep -q 'eleganza-hy2-'; then
+      hy2_active="true"
+    fi
+  fi
+
+  # Remove stale Hysteria2 units
+  for unit_file in /etc/systemd/system/eleganza-hy2-*.service; do
+    [ -e "$unit_file" ] || continue
+    local base_name="${unit_file##*/}"
+    local uid="${base_name#eleganza-hy2-}"
+    uid="${uid%.service}"
+    case "$active_hy2_ids" in
+      *" ${uid} "*) ;;
+      *)
+        systemctl disable --now "$base_name" >/dev/null 2>&1 || true
+        rm -f "$unit_file" "/etc/eleganza/hysteria2-${uid}.yaml"
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        ;;
+    esac
+  done
+
+  printf '%s\n' "$rev" > /var/lib/eleganza-agent/proxy.rev
+  rm -f "$manifest_file"
+  log "代理节点配置已同步 (rev=${rev}, xray=${xray_active}, hy2=${hy2_active})"
+  post_proxy_status "$rev" "synced" "配置已同步并运行" "$xray_active" "$hy2_active"
+  return 0
 }
 
 self_update() {
@@ -634,6 +909,10 @@ run_once() {
   for attempt in 1 2 3; do
     if post_report "$payload"; then
       log "上报成功"
+      if [ "$PROXY_SYNC_REQUESTED" = "1" ]; then
+        log "检测到代理节点配置变更，开始自动部署同步"
+        sync_proxies || log "代理节点同步失败，将在下一轮重试"
+      fi
       if [ "$UPDATE_REQUESTED" = "1" ]; then
         log "面板请求更新 Agent，开始自更新"
         self_update || log "Agent 自动更新失败，将在下一轮重试"
